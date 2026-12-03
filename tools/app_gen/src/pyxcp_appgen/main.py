@@ -34,7 +34,14 @@ class AppGenerator:
     Generator für A2L- und Arduino-Quellcode basierend auf einem JSON-Modell.
     """
 
-    def __init__(self, json_file: str, port: Optional[str] = None, fqbn: Optional[str] = None) -> None:
+    def __init__(
+            self,
+            json_file: str,
+            port: Optional[str] = None,
+            fqbn: Optional[str] = None,
+            select_board: bool = True,
+            prepare_files: bool = True,
+    ) -> None:
         self.logger = logging.getLogger("rich")
 
         self.project_config_file: Path = Path(json_file).absolute()
@@ -50,10 +57,12 @@ class AppGenerator:
 
         self.data_model = utils.load_config_json(self.project_config_file)
         self.set_defaults()
-        self._ensure_xcp_header()
-        self._ensure_xcp_config()
+        if prepare_files:
+            self._ensure_xcp_header()
+            self._ensure_xcp_config()
 
-        self._handle_board_selection()
+        if select_board and self.data_model.get("target", "arduino").lower() == "arduino":
+            self._handle_board_selection()
 
         self.symbol_addresses: Dict[str, int] = {}
         self.renderer = Renderer(TEMPLATES_DIR, self.data_model, self.symbol_addresses)
@@ -97,22 +106,10 @@ class AppGenerator:
 
     def set_defaults(self) -> None:
         self.sketch_pth.mkdir(parents=True, exist_ok=True)
-
-        project = self.data_model.get("project")
-        if not project:
-            raise ValueError("No 'project' configuration found in JSON.")
-
-        project.setdefault("asap2_version", [1, 71])
-        project_name = project.get("name", "project_name")
-
-        arduino = self.data_model.get("arduino")
-        if arduino is None:
-            self.data_model.setdefault("arduino", {})
-            arduino = self.data_model["arduino"]
-
-        if not "transport" in arduino:
-            self.logger.warning("No 'transport' configuration found. Adding default 'SXI'.")
-            arduino.setdefault("transport", "SXI")
+        self.data_model = utils.normalize_model(self.data_model, self.project_config_file.stem)
+        project = self.data_model["project"]
+        project_name = project["name"]
+        arduino = self.data_model["arduino"]
 
         self.transport = arduino["transport"].upper()
         if self.transport not in VALID_TRANSPORTS:
@@ -134,6 +131,14 @@ class AppGenerator:
         self.a2l_file = self.sketch_pth / f"{project_name}.a2l"
         self.xcp_rec_config_file = self.sketch_pth / "xcp_rec_config.json"
         self.xcp_config_file = self.sketch_pth / "xcp_config.h"
+
+    def save_defaults(self) -> None:
+        """Persist the normalized model so it can be edited as a complete template."""
+        self.project_config_file.write_text(
+            json.dumps(self.data_model, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        self.logger.info(f"Saved completed configuration: {self.project_config_file}")
 
     def _ensure_xcp_header(self) -> None:
         """Ensure xcp.h is present in sketch/ and tracked for changes."""
@@ -306,9 +311,21 @@ def main() -> None:
     subparsers.add_parser("clean", help="Clean build artifacts")
 
     parser.add_argument("--force", action="store_true", help="Force execution of all steps in the default chain")
+    subparsers.add_parser("save-defaults", help="Complete and save the configuration model")
 
     args = parser.parse_args()
     try:
+        if args.command == "save-defaults":
+            gen = AppGenerator(
+                args.json_model,
+                port=args.port,
+                fqbn=args.fqbn,
+                select_board=False,
+                prepare_files=False,
+            )
+            gen.save_defaults()
+            return
+
         gen = AppGenerator(args.json_model, port=args.port, fqbn=args.fqbn)
         force = getattr(args, "force", False)
 

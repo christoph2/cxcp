@@ -114,3 +114,38 @@ def test_load_pe_symbols_reports_missing_optional_parser(tmp_path, monkeypatch):
     monkeypatch.setattr(utils, "_pe_parser_class", missing_parser)
     with pytest.raises(RuntimeError, match="objutils.pecoff.PeParser"):
         utils.load_symbol_addresses_from_pe(pe_file, ["signal"])
+
+
+def test_normalize_model_creates_minimal_daq_model():
+    model = utils.normalize_model({}, "demo")
+
+    assert model["project"]["name"] == "demo"
+    assert model["arduino"]["transport"] == "SXI"
+    module = model["project"]["module"]
+    assert module["events"] == [{"name": "default_event", "number": 0, "interval": 10}]
+    assert module["measurements"][0]["name"] == "measurement"
+    assert module["groups"][0]["measurements"] == ["measurement"]
+
+
+def test_normalize_model_preserves_extended_a2l_fields():
+    model = {
+        "project": {
+            "name": "custom",
+            "header": {"version": "2.0", "project_no": "P-1"},
+            "module": {
+                "measurements": [{
+                    "id": "signal",
+                    "type": "float",
+                    "if_data": {"XCP": {"daq_event": {"type": "VARIABLE"}}},
+                }],
+                "groups": [{"name": "signals", "ref_measurements": ["signal"]}],
+            },
+        },
+        "arduino": {"transport": "can"},
+    }
+
+    module = utils.normalize_model(model)["project"]["module"]
+    assert module["measurements"][0]["name"] == "signal"
+    assert module["measurements"][0]["if_data"]["XCP"]["daq_event"]["type"] == "VARIABLE"
+    assert module["groups"][0]["measurements"] == ["signal"]
+    assert model["arduino"]["transport"] == "can"

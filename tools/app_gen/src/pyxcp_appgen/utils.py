@@ -118,6 +118,82 @@ def validate_mod_common(mod_common: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return mod_common
 
 
+def normalize_model(data_model: Dict[str, Any], project_name: str = "xcp_app") -> Dict[str, Any]:
+    """Complete the compact model form without removing advanced configuration."""
+    project = data_model.setdefault("project", {})
+    if not isinstance(project, dict):
+        raise ValueError("'project' configuration must be an object.")
+
+    name = project.setdefault("name", project_name)
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("'project.name' must be a non-empty string.")
+    project.setdefault("asap2_version", [1, 71])
+    project.setdefault("header", {"version": "1.0", "project_no": name.upper()})
+    if not isinstance(project["header"], dict):
+        raise ValueError("'project.header' configuration must be an object.")
+    project["header"].setdefault("version", "1.0")
+    project["header"].setdefault("project_no", name.upper())
+
+    module = project.get("module")
+    if module is None:
+        modules = project.get("modules")
+        if isinstance(modules, list) and modules:
+            module = modules[0]
+        else:
+            module = {}
+        project["module"] = module
+    if not isinstance(module, dict):
+        raise ValueError("'project.module' configuration must be an object.")
+
+    module.setdefault("name", name)
+    module.setdefault("includes", ["XCP_104.aml"])
+    module["mod_common"] = validate_mod_common(module.get("mod_common"))
+    module["events"] = validate_events(module.get("events"))
+
+    measurements = module.setdefault("measurements", [{
+        "name": "measurement",
+        "comment": "Default XCP DAQ measurement",
+        "type": "uint32",
+        "min": 0,
+        "max": 4294967295,
+    }])
+    if not isinstance(measurements, list):
+        raise ValueError("'project.module.measurements' must be a list.")
+    for measurement in measurements:
+        if not isinstance(measurement, dict):
+            raise ValueError("Each measurement must be an object.")
+        if "name" not in measurement and "id" in measurement:
+            measurement["name"] = measurement["id"]
+        if not measurement.get("name"):
+            raise ValueError("Measurement name is required.")
+        measurement.setdefault("type", "uint32")
+        measurement.setdefault("comment", "")
+
+    groups = module.setdefault("groups", [{
+        "name": "default_event",
+        "event_num": 0,
+        "measurements": [m["name"] for m in measurements],
+    }])
+    if not isinstance(groups, list):
+        raise ValueError("'project.module.groups' must be a list.")
+    for group in groups:
+        if not isinstance(group, dict):
+            raise ValueError("Each DAQ group must be an object.")
+        group.setdefault("priority", 0)
+        group.setdefault("prescaler", 1)
+        group.setdefault("stim", False)
+        group.setdefault("enable_timestamps", False)
+        if "measurements" not in group and "ref_measurements" in group:
+            group["measurements"] = group["ref_measurements"]
+        group.setdefault("measurements", [])
+
+    arduino = data_model.setdefault("arduino", {})
+    if not isinstance(arduino, dict):
+        raise ValueError("'arduino' configuration must be an object.")
+    arduino.setdefault("transport", "SXI")
+    return data_model
+
+
 def load_config_json(json_file: Path) -> Dict[str, Any]:
     """Loads the main JSON configuration file."""
     logger = logging.getLogger("rich")
