@@ -166,39 +166,38 @@ static void XcpBle_PumpRx(void) {
 
 void XcpTl_Init(void) {
     #if XCP_ON_BTH_ACTIVE_DRIVER == XCP_ON_BTH_DRIVER_ESP32_SPP
-    #if ESP_ARDUINO_VERSION_MAJOR >= 3
+        #if ESP_ARDUINO_VERSION_MAJOR >= 3
     if (strlen(XCP_ON_BTH_PIN) > 16U) {
         DBG_PRINT("XcpTl_Init: Bluetooth PIN is too long\n");
         return;
     }
-    #endif
-    #if ESP_ARDUINO_VERSION_MAJOR == 3 && ESP_ARDUINO_VERSION_MINOR == 0 && defined(CONFIG_BT_SSP_ENABLED)
+        #endif
+        #if ESP_ARDUINO_VERSION_MAJOR == 3 && ESP_ARDUINO_VERSION_MINOR == 0 && defined(CONFIG_BT_SSP_ENABLED)
     if (XCP_ON_BTH_PIN[0] != '\0') {
         DBG_PRINT("XcpTl_Init: BluetoothSerial.setPin unavailable\n");
         return;
     }
-    #endif
-    #if ESP_ARDUINO_VERSION_MAJOR >= 4
+        #endif
+        #if ESP_ARDUINO_VERSION_MAJOR >= 4
     if (XCP_ON_BTH_PIN[0] != '\0') {
         XcpBt_Serial.setPin(XCP_ON_BTH_PIN);
     }
-    #endif
+        #endif
     if (!XcpBt_Serial.begin(XCP_ON_BTH_DEVICE_NAME)) {
         DBG_PRINT("XcpTl_Init: BluetoothSerial.begin failed\n");
         return;
     }
-    #if ESP_ARDUINO_VERSION_MAJOR == 3 && !(ESP_ARDUINO_VERSION_MINOR == 0 && defined(CONFIG_BT_SSP_ENABLED))
-    if ((XCP_ON_BTH_PIN[0] != '\0') &&
-        !XcpBt_Serial.setPin(XCP_ON_BTH_PIN, (uint8_t)strlen(XCP_ON_BTH_PIN))) {
+        #if ESP_ARDUINO_VERSION_MAJOR == 3 && !(ESP_ARDUINO_VERSION_MINOR == 0 && defined(CONFIG_BT_SSP_ENABLED))
+    if ((XCP_ON_BTH_PIN[0] != '\0') && !XcpBt_Serial.setPin(XCP_ON_BTH_PIN, (uint8_t)strlen(XCP_ON_BTH_PIN))) {
         DBG_PRINT("XcpTl_Init: BluetoothSerial.setPin failed\n");
         XcpBt_Serial.end();
         return;
     }
-    #elif ESP_ARDUINO_VERSION_MAJOR < 3
+        #elif ESP_ARDUINO_VERSION_MAJOR < 3
     if ((XCP_ON_BTH_PIN[0] != '\0') && !XcpBt_Serial.setPin(XCP_ON_BTH_PIN)) {
         DBG_PRINT("XcpTl_Init: BluetoothSerial.setPin failed\n");
     }
-    #endif
+        #endif
     #elif XCP_ON_BTH_ACTIVE_DRIVER == XCP_ON_BTH_DRIVER_ARDUINO_BLE
     if (!BLE.begin()) {
         DBG_PRINT("XcpTl_Init: ArduinoBLE.begin failed\n");
