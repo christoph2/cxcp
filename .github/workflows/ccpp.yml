@@ -86,18 +86,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Install clang-tidy and pre-commit
+      - name: Install clang-tidy
         run: |
           sudo apt-get update
           sudo apt-get install --yes clang-tidy
-          python -m pip install pre-commit
       - name: Generate compile database
         run: cmake -S examples/xcpsim -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_BUILD_TYPE=Debug
       - name: Run clang-tidy
         run: |
-          pre-commit run clang-tidy --files \
+          clang-tidy --quiet -p=build \
             src/xcp.c src/xcp_checksum.c src/xcp_daq.c src/xcp_util.c \
             src/tl/eth/common.c src/tl/eth/linuxeth.c
