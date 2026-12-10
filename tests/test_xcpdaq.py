@@ -143,7 +143,12 @@ def test_allocodt_after_allocodt_entry(xcp):
 ##  Memory Overflows.
 ##
 def test_alloc_out_of_mem(xcp):
-    assert xcpdaq_alloc(101) == Xcp_ReturnType.ERR_MEMORY_OVERFLOW
+    assert xcpdaq_alloc(XCP_DAQ_MAX_DYNAMIC_ENTITIES + 1) == Xcp_ReturnType.ERR_MEMORY_OVERFLOW
+
+def test_alloc_at_capacity(xcp):
+    assert xcpdaq_alloc(XCP_DAQ_MAX_DYNAMIC_ENTITIES) == Xcp_ReturnType.ERR_SUCCESS
+    assert get_daq_counts() == (XCP_DAQ_MAX_DYNAMIC_ENTITIES, XCP_DAQ_MAX_DYNAMIC_ENTITIES, 0)
+    assert xcpdaq_alloc(1) == Xcp_ReturnType.ERR_MEMORY_OVERFLOW
 
 def test_allocodt_out_of_mem(xcp):
     assert xcpdaq_alloc(1) == Xcp_ReturnType.ERR_SUCCESS
