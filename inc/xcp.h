@@ -43,6 +43,13 @@
 
     #include "xcp_config.h"
 
+    #if !defined(XCP_ENABLE_GET_DAQ_LIST_MODE)
+        #define XCP_ENABLE_GET_DAQ_LIST_MODE XCP_OFF
+    #endif /* XCP_ENABLE_GET_DAQ_LIST_MODE */
+    #if !defined(XCP_ENABLE_SET_DAQ_LIST_MODE)
+        #define XCP_ENABLE_SET_DAQ_LIST_MODE XCP_OFF
+    #endif /* XCP_ENABLE_SET_DAQ_LIST_MODE */
+
     #if !defined(XCP_TRANSPORT_LAYER)
         #error "XCP_TRANSPORT_LAYER must be defined."
     #endif

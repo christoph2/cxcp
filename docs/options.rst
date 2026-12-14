@@ -45,6 +45,9 @@ Enable only commands that the application needs:
 * paging: ``XCP_ENABLE_PAG_COMMANDS`` plus its page and segment query/control
   switches;
 * DAQ: ``XCP_ENABLE_DAQ_COMMANDS`` plus DAQ query and allocation switches;
+  ``XCP_ENABLE_GET_DAQ_LIST_MODE`` and ``XCP_ENABLE_SET_DAQ_LIST_MODE``
+  independently enable the optional GET_DAQ_LIST_MODE and SET_DAQ_LIST_MODE
+  services; both default to ``XCP_OFF`` when omitted;
 * programming: ``XCP_ENABLE_PGM_COMMANDS`` plus its processor, sector, and
   program-transfer switches.
 

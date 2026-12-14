@@ -494,6 +494,18 @@
   },
   {
     "type": "bool",
+    "name": "XCP_ENABLE_GET_DAQ_LIST_MODE",
+    "default": false,
+    "group": "cmd_daq"
+  },
+  {
+    "type": "bool",
+    "name": "XCP_ENABLE_SET_DAQ_LIST_MODE",
+    "default": false,
+    "group": "cmd_daq"
+  },
+  {
+    "type": "bool",
     "name": "XCP_ENABLE_GET_DAQ_CLOCK",
     "default": true,
     "group": "cmd_daq"

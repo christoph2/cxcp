@@ -30,7 +30,7 @@
 /*!!! END-INCLUDE-SECTION !!!*/
 
 #if defined(XCP_ENABLE_TIME_CORRELATION) && (XCP_ENABLE_TIME_CORRELATION == XCP_ON)
-    #include "xcp_timecorr.h"
+#include "xcp_timecorr.h"
 #endif
 
 #include <inttypes.h> /* for PRIxPTR */
@@ -54,24 +54,24 @@ const Xcp_GetIdType Xcp_GetId1 = XCP_SET_ID(XCP_GET_ID_1);
 ** Local Variables.
 */
 XCP_STATIC Xcp_ConnectionStateType Xcp_ConnectionState = XCP_DISCONNECTED;
-XCP_STATIC Xcp_StateType           Xcp_State;
-XCP_STATIC Xcp_SendCalloutType     Xcp_SendCallout                                       = (Xcp_SendCalloutType)XCP_NULL;
-static uint8_t                     Xcp_CtoOutBuffer[XCP_TRANSPORT_LAYER_CTO_BUFFER_SIZE] = { 0 };
-static uint8_t                     Xcp_CtoInBuffer[XCP_TRANSPORT_LAYER_CTO_BUFFER_SIZE]  = { 0 };
+XCP_STATIC Xcp_StateType Xcp_State;
+XCP_STATIC Xcp_SendCalloutType Xcp_SendCallout = (Xcp_SendCalloutType) XCP_NULL;
+static uint8_t Xcp_CtoOutBuffer[XCP_TRANSPORT_LAYER_CTO_BUFFER_SIZE] = {0};
+static uint8_t Xcp_CtoInBuffer[XCP_TRANSPORT_LAYER_CTO_BUFFER_SIZE] = {0};
 
 /*
 **  Global Variables.
 */
-Xcp_PduType Xcp_CtoIn  = { 0, &Xcp_CtoInBuffer[0] };
-Xcp_PduType Xcp_CtoOut = { 0, &Xcp_CtoOutBuffer[0] };
+Xcp_PduType Xcp_CtoIn = {0, &Xcp_CtoInBuffer[0]};
+Xcp_PduType Xcp_CtoOut = {0, &Xcp_CtoOutBuffer[0]};
 
 #if XCP_ENABLE_GET_ID_EPK == XCP_ON
 extern const char Xcp_EEPROM_Kennung[];
 #endif /* XCP_ENABLE_GET_ID_EPK */
 
 #if XCP_ENABLE_DAQ_COMMANDS == XCP_ON
-static uint8_t     Xcp_DtoOutBuffer[XCP_TRANSPORT_LAYER_DTO_BUFFER_SIZE] = { 0 };
-static Xcp_PduType Xcp_DtoOut                                            = { 0, &Xcp_DtoOutBuffer[0] };
+static uint8_t Xcp_DtoOutBuffer[XCP_TRANSPORT_LAYER_DTO_BUFFER_SIZE] = {0};
+static Xcp_PduType Xcp_DtoOut = {0, &Xcp_DtoOutBuffer[0]};
 #endif /* XCP_ENABLE_DAQ_COMMANDS */
 
 void Xcp_WriteMemory(void *dest, void *src, uint16_t count);
@@ -84,7 +84,7 @@ void Xcp_ReadMemory(void *dest, void *src, uint16_t count);
 #define XCP_INCREMENT_MTA(i) Xcp_State.mta.address += UINT32((i))
 
 #if XCP_ENABLE_DAQ_COMMANDS == XCP_ON
-    #define XCP_ASSERT_DAQ_STOPPED()                                                                                               \
+#define XCP_ASSERT_DAQ_STOPPED()                                                                                               \
         do {                                                                                                                       \
             if (Xcp_State.daqProcessor.state == XCP_DAQ_STATE_RUNNING) {                                                           \
                 Xcp_SendResult(ERR_DAQ_ACTIVE);                                                                                    \
@@ -92,11 +92,11 @@ void Xcp_ReadMemory(void *dest, void *src, uint16_t count);
             }                                                                                                                      \
         } while (0)
 #else
-    #define XCP_ASSERT_DAQ_STOPPED()
+#define XCP_ASSERT_DAQ_STOPPED()
 #endif /* ENABLE_DAQ_COMMANDS */
 
 #if XCP_ENABLE_PGM_COMMANDS == XCP_ON
-    #define XCP_ASSERT_PGM_IDLE()                                                                                                  \
+#define XCP_ASSERT_PGM_IDLE()                                                                                                  \
         do {                                                                                                                       \
             if (Xcp_State.pgmProcessor.state == XCP_PGM_ACTIVE) {                                                                  \
                 Xcp_SendResult(ERR_PGM_ACTIVE);                                                                                    \
@@ -104,7 +104,7 @@ void Xcp_ReadMemory(void *dest, void *src, uint16_t count);
             }                                                                                                                      \
         } while (0)
 #else
-    #define XCP_ASSERT_PGM_IDLE()
+#define XCP_ASSERT_PGM_IDLE()
 #endif /* ENABLE_PGM_COMMANDS */
 
 #define XCP_ASSERT_PGM_ACTIVE()                                                                                                    \
@@ -124,7 +124,7 @@ void Xcp_ReadMemory(void *dest, void *src, uint16_t count);
     } while (0)
 
 #if XCP_ENABLE_CHECK_MEMORY_ACCESS == XCP_ON
-    #define XCP_CHECK_MEMORY_ACCESS(m, l, a, p)                                                                                    \
+#define XCP_CHECK_MEMORY_ACCESS(m, l, a, p)                                                                                    \
         do {                                                                                                                       \
             if (!Xcp_HookFunction_CheckMemoryAccess((m), (l), (a), (p))) {                                                         \
                 Xcp_SendResult(ERR_ACCESS_DENIED);                                                                                 \
@@ -132,7 +132,7 @@ void Xcp_ReadMemory(void *dest, void *src, uint16_t count);
             }                                                                                                                      \
         } while (0)
 #else
-    #define XCP_CHECK_MEMORY_ACCESS(m, l, a, p)
+#define XCP_CHECK_MEMORY_ACCESS(m, l, a, p)
 #endif /* XCP_ENABLE_CHECK_MEMORY_ACCESS */
 
 /*
@@ -160,7 +160,7 @@ void Xcp_BusyResponse(void);
 
 XCP_STATIC
 
-void Xcp_SendSpecialPacket(uint8_t packetType, uint8_t code, uint8_t const * const data, uint8_t dataLength);
+void Xcp_SendSpecialPacket(uint8_t packetType, uint8_t code, uint8_t const *const data, uint8_t dataLength);
 
 #endif
 
@@ -184,557 +184,575 @@ void Xcp_SendResult(Xcp_ReturnType result);
 
 XCP_STATIC
 
-void Xcp_CommandNotImplemented_Res(Xcp_PduType const * const pdu);
+void Xcp_CommandNotImplemented_Res(Xcp_PduType const *const pdu);
 
 XCP_STATIC
 
-void Xcp_Connect_Res(Xcp_PduType const * const pdu);
+void Xcp_Connect_Res(Xcp_PduType const *const pdu);
 
 XCP_STATIC
 
-void Xcp_Disconnect_Res(Xcp_PduType const * const pdu);
+void Xcp_Disconnect_Res(Xcp_PduType const *const pdu);
 
 XCP_STATIC
 
-void Xcp_GetStatus_Res(Xcp_PduType const * const pdu);
+void Xcp_GetStatus_Res(Xcp_PduType const *const pdu);
 
 XCP_STATIC
 
-void Xcp_Synch_Res(Xcp_PduType const * const pdu);
+void Xcp_Synch_Res(Xcp_PduType const *const pdu);
 
 #if XCP_ENABLE_GET_COMM_MODE_INFO == XCP_ON
 
 XCP_STATIC
 
-void Xcp_GetCommModeInfo_Res(Xcp_PduType const * const pdu);
+void Xcp_GetCommModeInfo_Res(Xcp_PduType const *const pdu);
 
 #endif /* XCP_ENABLE_GET_COMM_MODE_INFO */
 #if XCP_ENABLE_GET_ID == XCP_ON
 
 XCP_STATIC
 
-void Xcp_GetId_Res(Xcp_PduType const * const pdu);
+void Xcp_GetId_Res(Xcp_PduType const *const pdu);
 
 #endif /* XCP_ENABLE_GET_ID */
 #if XCP_ENABLE_SET_REQUEST == XCP_ON
 XCP_STATIC
 
-void Xcp_SetRequest_Res(Xcp_PduType const * const pdu);
+void Xcp_SetRequest_Res(Xcp_PduType const *const pdu);
 #endif /* XCP_ENABLE_SET_REQUEST */
 #if XCP_ENABLE_GET_SEED == XCP_ON
 XCP_STATIC
 
-void Xcp_GetSeed_Res(Xcp_PduType const * const pdu);
+void Xcp_GetSeed_Res(Xcp_PduType const *const pdu);
 #endif /* XCP_ENABLE_GET_SEED */
 #if XCP_ENABLE_UNLOCK == XCP_ON
 XCP_STATIC
 
-void Xcp_Unlock_Res(Xcp_PduType const * const pdu);
+void Xcp_Unlock_Res(Xcp_PduType const *const pdu);
 #endif /* XCP_ENABLE_UNLOCK */
 #if XCP_ENABLE_SET_MTA == XCP_ON
 
 XCP_STATIC
 
-void Xcp_SetMta_Res(Xcp_PduType const * const pdu);
+void Xcp_SetMta_Res(Xcp_PduType const *const pdu);
 
 #endif /* XCP_ENABLE_SET_MTA */
 #if XCP_ENABLE_UPLOAD == XCP_ON
 
 XCP_STATIC
 
-void Xcp_Upload_Res(Xcp_PduType const * const pdu);
+void Xcp_Upload_Res(Xcp_PduType const *const pdu);
 
 #endif
 #if XCP_ENABLE_SHORT_UPLOAD == XCP_ON
 
 XCP_STATIC
 
-void Xcp_ShortUpload_Res(Xcp_PduType const * const pdu);
+void Xcp_ShortUpload_Res(Xcp_PduType const *const pdu);
 
 #endif /* XCP_ENABLE_SHORT_UPLOAD */
 #if XCP_ENABLE_BUILD_CHECKSUM == XCP_ON
 
 XCP_STATIC
 
-void Xcp_BuildChecksum_Res(Xcp_PduType const * const pdu);
+void Xcp_BuildChecksum_Res(Xcp_PduType const *const pdu);
 
 #endif
 #if XCP_ENABLE_TRANSPORT_LAYER_CMD == XCP_ON
 XCP_STATIC
 
-void Xcp_TransportLayerCmd_Res(Xcp_PduType const * const pdu);
+void Xcp_TransportLayerCmd_Res(Xcp_PduType const *const pdu);
 #endif /* XCP_ENABLE_TRANSPORT_LAYER_CMD */
 #if XCP_ENABLE_USER_CMD == XCP_ON
 XCP_STATIC
 
-void Xcp_UserCmd_Res(Xcp_PduType const * const pdu);
+void Xcp_UserCmd_Res(Xcp_PduType const *const pdu);
 #endif /* XCP_ENABLE_USER_CMD */
 
 #if XCP_ENABLE_CAL_COMMANDS == XCP_ON
 
 XCP_STATIC
 
-void Xcp_Download_Res(Xcp_PduType const * const pdu);
+void Xcp_Download_Res(Xcp_PduType const *const pdu);
 
-    #if XCP_ENABLE_DOWNLOAD_NEXT == XCP_ON
+#if XCP_ENABLE_DOWNLOAD_NEXT == XCP_ON
 XCP_STATIC
 
-void Xcp_DownloadNext_Res(Xcp_PduType const * const pdu);
-    #endif /* XCP_ENABLE_DOWNLOAD_NEXT */
-    #if XCP_ENABLE_DOWNLOAD_MAX == XCP_ON
-
-XCP_STATIC
-
-void Xcp_DownloadMax_Res(Xcp_PduType const * const pdu);
-
-    #endif /* XCP_ENABLE_DOWNLOAD_MAX */
-    #if XCP_ENABLE_SHORT_DOWNLOAD == XCP_ON
+void Xcp_DownloadNext_Res(Xcp_PduType const *const pdu);
+#endif /* XCP_ENABLE_DOWNLOAD_NEXT */
+#if XCP_ENABLE_DOWNLOAD_MAX == XCP_ON
 
 XCP_STATIC
 
-void Xcp_ShortDownload_Res(Xcp_PduType const * const pdu);
+void Xcp_DownloadMax_Res(Xcp_PduType const *const pdu);
 
-    #endif /* XCP_ENABLE_SHORT_DOWNLOAD */
-    #if XCP_ENABLE_MODIFY_BITS == XCP_ON
-
-XCP_STATIC
-
-void Xcp_ModifyBits_Res(Xcp_PduType const * const pdu);
-
-    #endif /* XCP_ENABLE_MODIFY_BITS */
+#endif /* XCP_ENABLE_DOWNLOAD_MAX */
+#if XCP_ENABLE_SHORT_DOWNLOAD == XCP_ON
 
 XCP_STATIC
 
-void Xcp_SetCalPage_Res(Xcp_PduType const * const pdu);
+void Xcp_ShortDownload_Res(Xcp_PduType const *const pdu);
+
+#endif /* XCP_ENABLE_SHORT_DOWNLOAD */
+#if XCP_ENABLE_MODIFY_BITS == XCP_ON
 
 XCP_STATIC
 
-void Xcp_GetCalPage_Res(Xcp_PduType const * const pdu);
+void Xcp_ModifyBits_Res(Xcp_PduType const *const pdu);
+
+#endif /* XCP_ENABLE_MODIFY_BITS */
+
+XCP_STATIC
+
+void Xcp_SetCalPage_Res(Xcp_PduType const *const pdu);
+
+XCP_STATIC
+
+void Xcp_GetCalPage_Res(Xcp_PduType const *const pdu);
 
 #endif /* XCP_ENABLE_CAL_COMMANDS */
 
 #if XCP_ENABLE_GET_VERSION == XCP_ON
 XCP_STATIC
 
-void Xcp_GetVersion_Res(Xcp_PduType const * const pdu);
+void Xcp_GetVersion_Res(Xcp_PduType const *const pdu);
 #endif /* XCP_ENABLE_GET_VERSION */
 
 #if (XCP_ENABLE_DAQ_COMMANDS == XCP_ON) && (XCP_DAQ_ENABLE_PACKED_MODE == XCP_ON)
-XCP_STATIC void Xcp_SetDaqPackedMode_Res(Xcp_PduType const * const pdu);
+XCP_STATIC void Xcp_SetDaqPackedMode_Res(Xcp_PduType const *const pdu);
 
-XCP_STATIC void Xcp_GetDaqPackedMode_Res(Xcp_PduType const * const pdu);
+XCP_STATIC void Xcp_GetDaqPackedMode_Res(Xcp_PduType const *const pdu);
 #endif /* XCP_DAQ_ENABLE_PACKED_MODE */
 
 #if XCP_ENABLE_LEVEL1_COMMANDS == XCP_ON
 XCP_STATIC
 
-void Xcp_Level1Command_Res(Xcp_PduType const * const pdu);
+void Xcp_Level1Command_Res(Xcp_PduType const *const pdu);
 #endif /* XCP_ENABLE_LEVEL1_COMMANDS */
 
 #if XCP_ENABLE_PAG_COMMANDS == XCP_ON
-    #if XCP_ENABLE_GET_PAG_PROCESSOR_INFO == XCP_ON
+#if XCP_ENABLE_GET_PAG_PROCESSOR_INFO == XCP_ON
 XCP_STATIC
 
-void Xcp_GetPagProcessorInfo_Res(Xcp_PduType const * const pdu);
-    #endif /* XCP_ENABLE_GET_PAG_PROCESSOR_INFO */
-    #if XCP_ENABLE_GET_SEGMENT_INFO == XCP_ON
+void Xcp_GetPagProcessorInfo_Res(Xcp_PduType const *const pdu);
+#endif /* XCP_ENABLE_GET_PAG_PROCESSOR_INFO */
+#if XCP_ENABLE_GET_SEGMENT_INFO == XCP_ON
 XCP_STATIC
 
-void Xcp_GetSegmentInfo_Res(Xcp_PduType const * const pdu);
-    #endif /* XCP_ENABLE_GET_SEGMENT_INFO */
-    #if XCP_ENABLE_GET_PAGE_INFO == XCP_ON
+void Xcp_GetSegmentInfo_Res(Xcp_PduType const *const pdu);
+#endif /* XCP_ENABLE_GET_SEGMENT_INFO */
+#if XCP_ENABLE_GET_PAGE_INFO == XCP_ON
 XCP_STATIC
 
-void Xcp_GetPageInfo_Res(Xcp_PduType const * const pdu);
-    #endif
-    #if XCP_ENABLE_SET_SEGMENT_MODE == XCP_ON
+void Xcp_GetPageInfo_Res(Xcp_PduType const *const pdu);
+#endif
+#if XCP_ENABLE_SET_SEGMENT_MODE == XCP_ON
 XCP_STATIC
 
-void Xcp_SetSegmentMode_Res(Xcp_PduType const * const pdu);
-    #endif /* XCP_ENABLE_SET_SEGMENT_MODE */
-    #if XCP_ENABLE_GET_SEGMENT_MODE == XCP_ON
+void Xcp_SetSegmentMode_Res(Xcp_PduType const *const pdu);
+#endif /* XCP_ENABLE_SET_SEGMENT_MODE */
+#if XCP_ENABLE_GET_SEGMENT_MODE == XCP_ON
 XCP_STATIC
 
-void Xcp_GetSegmentMode_Res(Xcp_PduType const * const pdu);
-    #endif /* XCP_ENABLE_GET_SEGMENT_MODE */
-    #if XCP_ENABLE_COPY_CAL_PAGE
-XCP_STATIC void Xcp_CopyCalPage_Res(Xcp_PduType const * const pdu);
-    #endif /* XCP_ENABLE_COPY_CAL_PAGE */
-#endif     /* XCP_ENABLE_PAG_COMMANDS */
+void Xcp_GetSegmentMode_Res(Xcp_PduType const *const pdu);
+#endif /* XCP_ENABLE_GET_SEGMENT_MODE */
+#if XCP_ENABLE_COPY_CAL_PAGE
+XCP_STATIC void Xcp_CopyCalPage_Res(Xcp_PduType const *const pdu);
+#endif /* XCP_ENABLE_COPY_CAL_PAGE */
+#endif /* XCP_ENABLE_PAG_COMMANDS */
 
 #if XCP_ENABLE_DAQ_COMMANDS == XCP_ON
 
 XCP_STATIC
 
-void Xcp_ClearDaqList_Res(Xcp_PduType const * const pdu);
+void Xcp_ClearDaqList_Res(Xcp_PduType const *const pdu);
 
 XCP_STATIC
 
-void Xcp_SetDaqPtr_Res(Xcp_PduType const * const pdu);
+void Xcp_SetDaqPtr_Res(Xcp_PduType const *const pdu);
 
 XCP_STATIC
 
-void Xcp_WriteDaq_Res(Xcp_PduType const * const pdu);
+void Xcp_WriteDaq_Res(Xcp_PduType const *const pdu);
+
+#if XCP_ENABLE_SET_DAQ_LIST_MODE == XCP_ON
+XCP_STATIC void Xcp_SetDaqListMode_Res(Xcp_PduType const *const pdu);
+#endif /* XCP_ENABLE_SET_DAQ_LIST_MODE */
+
+#if XCP_ENABLE_GET_DAQ_LIST_MODE == XCP_ON
+XCP_STATIC void Xcp_GetDaqListMode_Res(Xcp_PduType const *const pdu);
+#endif /* XCP_ENABLE_GET_DAQ_LIST_MODE */
 
 XCP_STATIC
 
-void Xcp_SetDaqListMode_Res(Xcp_PduType const * const pdu);
+void Xcp_StartStopDaqList_Res(Xcp_PduType const *const pdu);
 
 XCP_STATIC
 
-void Xcp_GetDaqListMode_Res(Xcp_PduType const * const pdu);
+void Xcp_StartStopSynch_Res(Xcp_PduType const *const pdu);
+
+#if XCP_ENABLE_GET_DAQ_CLOCK == XCP_ON
 
 XCP_STATIC
 
-void Xcp_StartStopDaqList_Res(Xcp_PduType const * const pdu);
+void Xcp_GetDaqClock_Res(Xcp_PduType const *const pdu);
+
+#endif /* XCP_ENABLE_GET_DAQ_CLOCK */
+
+#if defined(XCP_ENABLE_TIME_CORRELATION) && (XCP_ENABLE_TIME_CORRELATION == XCP_ON)
+XCP_STATIC void Xcp_TimeCorrelationProperties_Res(Xcp_PduType const *const pdu);
+#endif /* XCP_ENABLE_TIME_CORRELATION */
+
+#if XCP_ENABLE_READ_DAQ == XCP_ON
+XCP_STATIC
+
+void Xcp_ReadDaq_Res(Xcp_PduType const *const pdu);
+#endif /* XCP_ENABLE_READ_DAQ */
+#if XCP_ENABLE_GET_DAQ_PROCESSOR_INFO == XCP_ON
 
 XCP_STATIC
 
-void Xcp_StartStopSynch_Res(Xcp_PduType const * const pdu);
+void Xcp_GetDaqProcessorInfo_Res(Xcp_PduType const *const pdu);
 
-    #if XCP_ENABLE_GET_DAQ_CLOCK == XCP_ON
-
-XCP_STATIC
-
-void Xcp_GetDaqClock_Res(Xcp_PduType const * const pdu);
-
-    #endif /* XCP_ENABLE_GET_DAQ_CLOCK */
-
-    #if defined(XCP_ENABLE_TIME_CORRELATION) && (XCP_ENABLE_TIME_CORRELATION == XCP_ON)
-XCP_STATIC void Xcp_TimeCorrelationProperties_Res(Xcp_PduType const * const pdu);
-    #endif /* XCP_ENABLE_TIME_CORRELATION */
-
-    #if XCP_ENABLE_READ_DAQ == XCP_ON
-XCP_STATIC
-
-void Xcp_ReadDaq_Res(Xcp_PduType const * const pdu);
-    #endif /* XCP_ENABLE_READ_DAQ */
-    #if XCP_ENABLE_GET_DAQ_PROCESSOR_INFO == XCP_ON
+#endif /* XCP_ENABLE_GET_DAQ_PROCESSOR_INFO */
+#if XCP_ENABLE_GET_DAQ_RESOLUTION_INFO == XCP_ON
 
 XCP_STATIC
 
-void Xcp_GetDaqProcessorInfo_Res(Xcp_PduType const * const pdu);
+void Xcp_GetDaqResolutionInfo_Res(Xcp_PduType const *const pdu);
 
-    #endif /* XCP_ENABLE_GET_DAQ_PROCESSOR_INFO */
-    #if XCP_ENABLE_GET_DAQ_RESOLUTION_INFO == XCP_ON
-
-XCP_STATIC
-
-void Xcp_GetDaqResolutionInfo_Res(Xcp_PduType const * const pdu);
-
-    #endif /* XCP_ENABLE_GET_DAQ_RESOLUTION_INFO */
-    #if XCP_ENABLE_GET_DAQ_LIST_INFO == XCP_ON
+#endif /* XCP_ENABLE_GET_DAQ_RESOLUTION_INFO */
+#if XCP_ENABLE_GET_DAQ_LIST_INFO == XCP_ON
 
 XCP_STATIC
 
-void Xcp_GetDaqListInfo_Res(Xcp_PduType const * const pdu);
+void Xcp_GetDaqListInfo_Res(Xcp_PduType const *const pdu);
 
-    #endif /* XCP_ENABLE_GET_DAQ_LIST_INFO */
-    #if XCP_ENABLE_GET_DAQ_EVENT_INFO == XCP_ON
-
-XCP_STATIC
-
-void Xcp_GetDaqEventInfo_Res(Xcp_PduType const * const pdu);
-
-    #endif /* XCP_ENABLE_GET_DAQ_EVENT_INFO */
-    #if XCP_ENABLE_FREE_DAQ == XCP_ON
+#endif /* XCP_ENABLE_GET_DAQ_LIST_INFO */
+#if XCP_ENABLE_GET_DAQ_EVENT_INFO == XCP_ON
 
 XCP_STATIC
 
-void Xcp_FreeDaq_Res(Xcp_PduType const * const pdu);
+void Xcp_GetDaqEventInfo_Res(Xcp_PduType const *const pdu);
 
-    #endif /* XCP_ENABLE_FREE_DAQ */
-    #if XCP_ENABLE_ALLOC_DAQ == XCP_ON
-
-XCP_STATIC
-
-void Xcp_AllocDaq_Res(Xcp_PduType const * const pdu);
-
-    #endif /* XCP_ENABLE_ALLOC_DAQ */
-    #if XCP_ENABLE_ALLOC_ODT == XCP_ON
+#endif /* XCP_ENABLE_GET_DAQ_EVENT_INFO */
+#if XCP_ENABLE_FREE_DAQ == XCP_ON
 
 XCP_STATIC
 
-void Xcp_AllocOdt_Res(Xcp_PduType const * const pdu);
+void Xcp_FreeDaq_Res(Xcp_PduType const *const pdu);
 
-    #endif /* XCP_ENABLE_ALLOC_ODT */
-    #if XCP_ENABLE_ALLOC_ODT_ENTRY == XCP_ON
+#endif /* XCP_ENABLE_FREE_DAQ */
+#if XCP_ENABLE_ALLOC_DAQ == XCP_ON
 
 XCP_STATIC
 
-void Xcp_AllocOdtEntry_Res(Xcp_PduType const * const pdu);
+void Xcp_AllocDaq_Res(Xcp_PduType const *const pdu);
 
-    #endif /* XCP_ENABLE_ALLOC_ODT_ENTRY */
-    #if XCP_ENABLE_WRITE_DAQ_MULTIPLE == XCP_ON
+#endif /* XCP_ENABLE_ALLOC_DAQ */
+#if XCP_ENABLE_ALLOC_ODT == XCP_ON
+
 XCP_STATIC
 
-void Xcp_WriteDaqMultiple_Res(Xcp_PduType const * const pdu);
-    #endif /* XCP_ENABLE_WRITE_DAQ_MULTIPLE */
-#endif     /* XCP_ENABLE_DAQ_COMMANDS */
+void Xcp_AllocOdt_Res(Xcp_PduType const *const pdu);
+
+#endif /* XCP_ENABLE_ALLOC_ODT */
+#if XCP_ENABLE_ALLOC_ODT_ENTRY == XCP_ON
+
+XCP_STATIC
+
+void Xcp_AllocOdtEntry_Res(Xcp_PduType const *const pdu);
+
+#endif /* XCP_ENABLE_ALLOC_ODT_ENTRY */
+#if XCP_ENABLE_WRITE_DAQ_MULTIPLE == XCP_ON
+XCP_STATIC
+
+void Xcp_WriteDaqMultiple_Res(Xcp_PduType const *const pdu);
+#endif /* XCP_ENABLE_WRITE_DAQ_MULTIPLE */
+#endif /* XCP_ENABLE_DAQ_COMMANDS */
 
 #if XCP_ENABLE_PGM_COMMANDS == XCP_ON
 
 XCP_STATIC
 
-void Xcp_ProgramStart_Res(Xcp_PduType const * const pdu);
+void Xcp_ProgramStart_Res(Xcp_PduType const *const pdu);
 
 XCP_STATIC
 
-void Xcp_ProgramClear_Res(Xcp_PduType const * const pdu);
+void Xcp_ProgramClear_Res(Xcp_PduType const *const pdu);
 
 XCP_STATIC
 
-void Xcp_Program_Res(Xcp_PduType const * const pdu);
+void Xcp_Program_Res(Xcp_PduType const *const pdu);
 
 XCP_STATIC
 
-void Xcp_ProgramReset_Res(Xcp_PduType const * const pdu);
+void Xcp_ProgramReset_Res(Xcp_PduType const *const pdu);
 
-    #if XCP_ENABLE_GET_PGM_PROCESSOR_INFO == XCP_ON
-
-XCP_STATIC
-
-void Xcp_GetPgmProcessorInfo_Res(Xcp_PduType const * const pdu);
-
-    #endif /* XCP_ENABLE_GET_PGM_PROCESSOR_INFO */
-    #if XCP_ENABLE_GET_SECTOR_INFO == XCP_ON
+#if XCP_ENABLE_GET_PGM_PROCESSOR_INFO == XCP_ON
 
 XCP_STATIC
 
-void Xcp_GetSectorInfo_Res(Xcp_PduType const * const pdu);
+void Xcp_GetPgmProcessorInfo_Res(Xcp_PduType const *const pdu);
 
-    #endif /* XCP_ENABLE_GET_SECTOR_INFO */
-    #if XCP_ENABLE_PROGRAM_PREPARE == XCP_ON
+#endif /* XCP_ENABLE_GET_PGM_PROCESSOR_INFO */
+#if XCP_ENABLE_GET_SECTOR_INFO == XCP_ON
 
 XCP_STATIC
 
-void Xcp_ProgramPrepare_Res(Xcp_PduType const * const pdu);
+void Xcp_GetSectorInfo_Res(Xcp_PduType const *const pdu);
 
-    #endif /* XCP_ENABLE_PROGRAM_PREPARE */
-    #if XCP_ENABLE_PROGRAM_FORMAT == XCP_ON
+#endif /* XCP_ENABLE_GET_SECTOR_INFO */
+#if XCP_ENABLE_PROGRAM_PREPARE == XCP_ON
+
 XCP_STATIC
 
-void Xcp_ProgramFormat_Res(Xcp_PduType const * const pdu);
-    #endif /* XCP_ENABLE_PROGRAM_FORMAT */
-    #if XCP_ENABLE_PROGRAM_NEXT == XCP_ON
+void Xcp_ProgramPrepare_Res(Xcp_PduType const *const pdu);
+
+#endif /* XCP_ENABLE_PROGRAM_PREPARE */
+#if XCP_ENABLE_PROGRAM_FORMAT == XCP_ON
 XCP_STATIC
 
-void Xcp_ProgramNext_Res(Xcp_PduType const * const pdu);
-    #endif /* XCP_ENABLE_PROGRAM_NEXT */
-    #if XCP_ENABLE_PROGRAM_MAX == XCP_ON
+void Xcp_ProgramFormat_Res(Xcp_PduType const *const pdu);
+#endif /* XCP_ENABLE_PROGRAM_FORMAT */
+#if XCP_ENABLE_PROGRAM_NEXT == XCP_ON
 XCP_STATIC
 
-void Xcp_ProgramMax_Res(Xcp_PduType const * const pdu);
-    #endif /* XCP_ENABLE_PROGRAM_MAX */
-    #if XCP_ENABLE_PROGRAM_VERIFY == XCP_ON
+void Xcp_ProgramNext_Res(Xcp_PduType const *const pdu);
+#endif /* XCP_ENABLE_PROGRAM_NEXT */
+#if XCP_ENABLE_PROGRAM_MAX == XCP_ON
 XCP_STATIC
 
-void Xcp_ProgramVerify_Res(Xcp_PduType const * const pdu);
-    #endif /* XCP_ENABLE_PROGRAM_VERIFY */
-#endif     /* XCP_ENABLE_PGM_COMMANDS */
+void Xcp_ProgramMax_Res(Xcp_PduType const *const pdu);
+#endif /* XCP_ENABLE_PROGRAM_MAX */
+#if XCP_ENABLE_PROGRAM_VERIFY == XCP_ON
+XCP_STATIC
+
+void Xcp_ProgramVerify_Res(Xcp_PduType const *const pdu);
+#endif /* XCP_ENABLE_PROGRAM_VERIFY */
+#endif /* XCP_ENABLE_PGM_COMMANDS */
 
 /*
 ** Big, fat jump table.
 */
 
 XCP_STATIC const Xcp_ServerCommandType Xcp_ServerCommands[] = {
-/* lint -save -e632      Assignment to strong type 'Xcp_ServerCommandType'
- * considered harmless in this context. */
+    /* lint -save -e632      Assignment to strong type 'Xcp_ServerCommandType'
+     * considered harmless in this context. */
 #if XCP_ENABLE_STD_COMMANDS == XCP_ON
     Xcp_Connect_Res,
     Xcp_Disconnect_Res,
     Xcp_GetStatus_Res,
     Xcp_Synch_Res,
-    #if XCP_ENABLE_GET_COMM_MODE_INFO == XCP_ON
+#if XCP_ENABLE_GET_COMM_MODE_INFO == XCP_ON
     Xcp_GetCommModeInfo_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_GET_ID == XCP_ON
-    Xcp_GetId_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_SET_REQUEST == XCP_ON
-    Xcp_SetRequest_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_GET_SEED == XCP_ON
-    Xcp_GetSeed_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_UNLOCK == XCP_ON
-    Xcp_Unlock_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_SET_MTA == XCP_ON
-    Xcp_SetMta_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_UPLOAD == XCP_ON
-    Xcp_Upload_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_SHORT_UPLOAD == XCP_ON
-    Xcp_ShortUpload_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_BUILD_CHECKSUM == XCP_ON
-    Xcp_BuildChecksum_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_TRANSPORT_LAYER_CMD == XCP_ON
-    Xcp_TransportLayerCmd_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_USER_CMD == XCP_ON
-    Xcp_UserCmd_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
 #else
-    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
-    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
-    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_GET_ID == XCP_ON
+    Xcp_GetId_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_SET_REQUEST == XCP_ON
+    Xcp_SetRequest_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_GET_SEED == XCP_ON
+    Xcp_GetSeed_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_UNLOCK == XCP_ON
+    Xcp_Unlock_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_SET_MTA == XCP_ON
+    Xcp_SetMta_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_UPLOAD == XCP_ON
+    Xcp_Upload_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_SHORT_UPLOAD == XCP_ON
+    Xcp_ShortUpload_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_BUILD_CHECKSUM == XCP_ON
+    Xcp_BuildChecksum_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_TRANSPORT_LAYER_CMD == XCP_ON
+    Xcp_TransportLayerCmd_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_USER_CMD == XCP_ON
+    Xcp_UserCmd_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#else
+    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res,
     Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
 #endif
 
 #if XCP_ENABLE_CAL_COMMANDS == XCP_ON
     Xcp_Download_Res,
-    #if XCP_ENABLE_DOWNLOAD_NEXT == XCP_ON
+#if XCP_ENABLE_DOWNLOAD_NEXT == XCP_ON
     Xcp_DownloadNext_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_DOWNLOAD_MAX == XCP_ON
-    Xcp_DownloadMax_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_SHORT_DOWNLOAD == XCP_ON
-    Xcp_ShortDownload_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_MODIFY_BITS == XCP_ON
-    Xcp_ModifyBits_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
 #else
-    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_DOWNLOAD_MAX == XCP_ON
+    Xcp_DownloadMax_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_SHORT_DOWNLOAD == XCP_ON
+    Xcp_ShortDownload_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_MODIFY_BITS == XCP_ON
+    Xcp_ModifyBits_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#else
+    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res,
     Xcp_CommandNotImplemented_Res,
 #endif
 
 #if XCP_ENABLE_PAG_COMMANDS == XCP_ON
     Xcp_SetCalPage_Res,
     Xcp_GetCalPage_Res,
-    #if XCP_ENABLE_GET_PAG_PROCESSOR_INFO == XCP_ON
+#if XCP_ENABLE_GET_PAG_PROCESSOR_INFO == XCP_ON
     Xcp_GetPagProcessorInfo_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_GET_SEGMENT_INFO == XCP_ON
-    Xcp_GetSegmentInfo_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_GET_PAGE_INFO == XCP_ON
-    Xcp_GetPageInfo_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_SET_SEGMENT_MODE == XCP_ON
-    Xcp_SetSegmentMode_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_GET_SEGMENT_MODE == XCP_ON
-    Xcp_GetSegmentMode_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_COPY_CAL_PAGE == XCP_ON
-    Xcp_CopyCalPage_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
 #else
-    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
-    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_GET_SEGMENT_INFO == XCP_ON
+    Xcp_GetSegmentInfo_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_GET_PAGE_INFO == XCP_ON
+    Xcp_GetPageInfo_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_SET_SEGMENT_MODE == XCP_ON
+    Xcp_SetSegmentMode_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_GET_SEGMENT_MODE == XCP_ON
+    Xcp_GetSegmentMode_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_COPY_CAL_PAGE == XCP_ON
+    Xcp_CopyCalPage_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#else
+    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res,
 #endif
 
 #if XCP_ENABLE_DAQ_COMMANDS == XCP_ON
     Xcp_ClearDaqList_Res,
     Xcp_SetDaqPtr_Res,
     Xcp_WriteDaq_Res,
+#if XCP_ENABLE_SET_DAQ_LIST_MODE == XCP_ON
     Xcp_SetDaqListMode_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_GET_DAQ_LIST_MODE == XCP_ON
     Xcp_GetDaqListMode_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
     Xcp_StartStopDaqList_Res,
     Xcp_StartStopSynch_Res,
-    #if XCP_ENABLE_GET_DAQ_CLOCK == XCP_ON
+#if XCP_ENABLE_GET_DAQ_CLOCK == XCP_ON
     Xcp_GetDaqClock_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_READ_DAQ == XCP_ON
-    Xcp_ReadDaq_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_GET_DAQ_PROCESSOR_INFO == XCP_ON
-    Xcp_GetDaqProcessorInfo_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_GET_DAQ_RESOLUTION_INFO == XCP_ON
-    Xcp_GetDaqResolutionInfo_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_GET_DAQ_LIST_INFO == XCP_ON
-    Xcp_GetDaqListInfo_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_GET_DAQ_EVENT_INFO == XCP_ON
-    Xcp_GetDaqEventInfo_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_FREE_DAQ == XCP_ON
-    Xcp_FreeDaq_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_ALLOC_DAQ == XCP_ON
-    Xcp_AllocDaq_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_ALLOC_ODT == XCP_ON
-    Xcp_AllocOdt_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_ALLOC_ODT_ENTRY == XCP_ON
-    Xcp_AllocOdtEntry_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
 #else
-    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
-    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
-    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
-    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_READ_DAQ == XCP_ON
+    Xcp_ReadDaq_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_GET_DAQ_PROCESSOR_INFO == XCP_ON
+    Xcp_GetDaqProcessorInfo_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_GET_DAQ_RESOLUTION_INFO == XCP_ON
+    Xcp_GetDaqResolutionInfo_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_GET_DAQ_LIST_INFO == XCP_ON
+    Xcp_GetDaqListInfo_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_GET_DAQ_EVENT_INFO == XCP_ON
+    Xcp_GetDaqEventInfo_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_FREE_DAQ == XCP_ON
+    Xcp_FreeDaq_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_ALLOC_DAQ == XCP_ON
+    Xcp_AllocDaq_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_ALLOC_ODT == XCP_ON
+    Xcp_AllocOdt_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_ALLOC_ODT_ENTRY == XCP_ON
+    Xcp_AllocOdtEntry_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#else
+    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res,
     Xcp_CommandNotImplemented_Res,
 #endif
 
@@ -743,44 +761,46 @@ XCP_STATIC const Xcp_ServerCommandType Xcp_ServerCommands[] = {
     Xcp_ProgramClear_Res,
     Xcp_Program_Res,
     Xcp_ProgramReset_Res,
-    #if XCP_ENABLE_GET_PGM_PROCESSOR_INFO == XCP_ON
+#if XCP_ENABLE_GET_PGM_PROCESSOR_INFO == XCP_ON
     Xcp_GetPgmProcessorInfo_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_GET_SECTOR_INFO == XCP_ON
-    Xcp_GetSectorInfo_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_PROGRAM_PREPARE == XCP_ON
-    Xcp_ProgramPrepare_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_PROGRAM_FORMAT == XCP_ON
-    Xcp_ProgramFormat_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_PROGRAM_NEXT == XCP_ON
-    Xcp_ProgramNext_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_PROGRAM_MAX == XCP_ON
-    Xcp_ProgramMax_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
-    #if XCP_ENABLE_PROGRAM_VERIFY == XCP_ON
-    Xcp_ProgramVerify_Res,
-    #else
-    Xcp_CommandNotImplemented_Res,
-    #endif
 #else
-    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
-    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_GET_SECTOR_INFO == XCP_ON
+    Xcp_GetSectorInfo_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_PROGRAM_PREPARE == XCP_ON
+    Xcp_ProgramPrepare_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_PROGRAM_FORMAT == XCP_ON
+    Xcp_ProgramFormat_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_PROGRAM_NEXT == XCP_ON
+    Xcp_ProgramNext_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_PROGRAM_MAX == XCP_ON
+    Xcp_ProgramMax_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#if XCP_ENABLE_PROGRAM_VERIFY == XCP_ON
+    Xcp_ProgramVerify_Res,
+#else
+    Xcp_CommandNotImplemented_Res,
+#endif
+#else
+    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
+    Xcp_CommandNotImplemented_Res,
     Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res, Xcp_CommandNotImplemented_Res,
 #endif
 #if (XCP_ENABLE_DAQ_COMMANDS == XCP_ON) && (XCP_ENABLE_WRITE_DAQ_MULTIPLE == XCP_ON)
@@ -813,18 +833,18 @@ void Xcp_Init(void) {
     Xcp_ConnectionState = XCP_DISCONNECTED;
 
     XcpHw_Init();
-    XcpUtl_MemSet(&Xcp_State, UINT8(0), (uint32_t)sizeof(Xcp_StateType));
-    Xcp_State.busy = (bool)XCP_FALSE;
+    XcpUtl_MemSet(&Xcp_State, UINT8(0), (uint32_t) sizeof(Xcp_StateType));
+    Xcp_State.busy = (bool) XCP_FALSE;
 
     Xcp_DefaultResourceProtection();
 
 #if XCP_ENABLE_SLAVE_BLOCKMODE == XCP_ON
-    Xcp_State.slaveBlockModeState.blockTransferActive = (bool)XCP_FALSE;
-    Xcp_State.slaveBlockModeState.remaining           = UINT8(0);
+    Xcp_State.slaveBlockModeState.blockTransferActive = (bool) XCP_FALSE;
+    Xcp_State.slaveBlockModeState.remaining = UINT8(0);
 #endif /* XCP_ENABLE_SLAVE_BLOCKMODE */
 #if XCP_ENABLE_MASTER_BLOCKMODE == XCP_ON
-    Xcp_State.masterBlockModeState.blockTransferActive = (bool)XCP_FALSE;
-    Xcp_State.masterBlockModeState.remaining           = UINT8(0);
+    Xcp_State.masterBlockModeState.blockTransferActive = (bool) XCP_FALSE;
+    Xcp_State.masterBlockModeState.remaining = UINT8(0);
 #endif /* XCP_ENABLE_MASTER_BLOCKMODE */
 #if XCP_ENABLE_DAQ_COMMANDS == XCP_ON
     XcpDaq_Init();
@@ -833,12 +853,12 @@ void Xcp_Init(void) {
     Xcp_State.pgmProcessor.state = XCP_PGM_STATE_UNINIT;
 #endif /* ENABLE_PGM_COMMANDS */
 #if XCP_TRANSPORT_LAYER_COUNTER_SIZE != 0
-    Xcp_State.counter = (uint16_t)0;
+    Xcp_State.counter = (uint16_t) 0;
 #endif /* XCP_TRANSPORT_LAYER_COUNTER_SIZE */
 
 #if XCP_ENABLE_STATISTICS == XCP_ON
-    Xcp_State.statistics.crosBusy     = UINT32(0);
-    Xcp_State.statistics.crosSend     = UINT32(0);
+    Xcp_State.statistics.crosBusy = UINT32(0);
+    Xcp_State.statistics.crosSend = UINT32(0);
     Xcp_State.statistics.ctosReceived = UINT32(0);
 #endif /* XCP_ENABLE_STATISTICS */
     XcpTl_Init();
@@ -857,20 +877,20 @@ XCP_STATIC
 void Xcp_DefaultResourceProtection(void) {
 #if XCP_ENABLE_RESOURCE_PROTECTION == XCP_ON
     Xcp_State.resourceProtection = UINT8(0);
-    Xcp_State.seedRequested      = UINT8(0);
-    #if (XCP_PROTECT_CAL == XCP_ON) || (XCP_PROTECT_PAG == XCP_ON)
+    Xcp_State.seedRequested = UINT8(0);
+#if (XCP_PROTECT_CAL == XCP_ON) || (XCP_PROTECT_PAG == XCP_ON)
     Xcp_State.resourceProtection |= XCP_RESOURCE_CAL_PAG;
-    #endif /* XCP_PROTECT_CAL */
-    #if XCP_PROTECT_DAQ == XCP_ON
+#endif /* XCP_PROTECT_CAL */
+#if XCP_PROTECT_DAQ == XCP_ON
     Xcp_State.resourceProtection |= XCP_RESOURCE_DAQ;
-    #endif /* XCP_PROTECT_DAQ */
-    #if XCP_PROTECT_STIM == XCP_ON
+#endif /* XCP_PROTECT_DAQ */
+#if XCP_PROTECT_STIM == XCP_ON
     Xcp_State.resourceProtection |= XCP_RESOURCE_STIM;
-    #endif /* XCP_PROTECT_STIM */
-    #if XCP_PROTECT_PGM == XCP_ON
+#endif /* XCP_PROTECT_STIM */
+#if XCP_PROTECT_PGM == XCP_ON
     Xcp_State.resourceProtection |= XCP_RESOURCE_PGM;
-    #endif /* XCP_PROTECT_PGM */
-#endif     /* XCP_ENABLE_RESOURCE_PROTECTION */
+#endif /* XCP_PROTECT_PGM */
+#endif /* XCP_ENABLE_RESOURCE_PROTECTION */
 }
 
 void Xcp_Disconnect(void) {
@@ -890,8 +910,9 @@ void Xcp_MainFunction(void) {
 
 #if (XCP_ENABLE_BUILD_CHECKSUM == XCP_ON) && (XCP_CHECKSUM_CHUNKED_CALCULATION == XCP_ON)
     Xcp_ChecksumMainFunction();
-#endif /* (XCP_ENABLE_BUILD_CHECKSUM) && (XCP_CHECKSUM_CHUNKED_CALCULATION ==                                                      \
-      XCP_ON) */
+#endif
+    /* (XCP_ENABLE_BUILD_CHECKSUM) && (XCP_CHECKSUM_CHUNKED_CALCULATION ==                                                      \
+         XCP_ON) */
     // XcpHw_Sleep(XCP_MAIN_FUNCTION_PERIOD);
 }
 
@@ -901,23 +922,23 @@ void Xcp_SetMta(Xcp_MtaType mta) {
 
 XCP_STATIC bool Xcp_CalculateChecksumFromMta(Xcp_MtaType mta, uint32_t length, Xcp_ChecksumType *checksum) {
     uint8_t chunk[XCP_CHECKSUM_CHUNK_SIZE];
-    bool    isFirstCall = XCP_TRUE;
+    bool isFirstCall = XCP_TRUE;
 
-    *checksum = (Xcp_ChecksumType)0;
+    *checksum = (Xcp_ChecksumType) 0;
     while (length > 0UL) {
-        Xcp_MtaType mapped        = { 0 };
-        uint32_t    currentLength = XCP_MIN(length, UINT32(XCP_CHECKSUM_CHUNK_SIZE));
+        Xcp_MtaType mapped = {0};
+        uint32_t currentLength = XCP_MIN(length, UINT32(XCP_CHECKSUM_CHUNK_SIZE));
 
 #if XCP_ENABLE_CHECK_MEMORY_ACCESS == XCP_ON
-        if (!Xcp_HookFunction_CheckMemoryAccess(mta, currentLength, XCP_MEM_ACCESS_READ, (bool)XCP_FALSE)) {
+        if (!Xcp_HookFunction_CheckMemoryAccess(mta, currentLength, XCP_MEM_ACCESS_READ, (bool) XCP_FALSE)) {
             return XCP_FALSE;
         }
 #endif
         if (!Xcp_MapMemory(&mapped, &mta)) {
             return XCP_FALSE;
         }
-        XcpUtl_MemCopy(chunk, (void const *)mapped.address, currentLength);
-        *checksum   = Xcp_CalculateChecksum(chunk, currentLength, *checksum, isFirstCall);
+        XcpUtl_MemCopy(chunk, (void const *) mapped.address, currentLength);
+        *checksum = Xcp_CalculateChecksum(chunk, currentLength, *checksum, isFirstCall);
         isFirstCall = XCP_FALSE;
         mta.address += currentLength;
         length -= currentLength;
@@ -925,11 +946,11 @@ XCP_STATIC bool Xcp_CalculateChecksumFromMta(Xcp_MtaType mta, uint32_t length, X
     return XCP_TRUE;
 }
 
-Xcp_MtaType Xcp_GetNonPagedAddress(void const * const ptr) {
+Xcp_MtaType Xcp_GetNonPagedAddress(void const *const ptr) {
     Xcp_MtaType mta;
 
-    mta.ext     = (uint8_t)0;
-    mta.address = (Xcp_PointerSizeType)ptr;
+    mta.ext = (uint8_t) 0;
+    mta.address = (Xcp_PointerSizeType) ptr;
     return mta;
 }
 
@@ -949,7 +970,7 @@ void Xcp_SendCto(void) {
     Xcp_CtoOut.data[XCP_TRANSPORT_LAYER_LENGTH_SIZE] = XCP_LOBYTE(Xcp_State.counter);
     Xcp_State.counter++;
 #elif XCP_TRANSPORT_LAYER_COUNTER_SIZE == 2
-    Xcp_CtoOut.data[XCP_TRANSPORT_LAYER_LENGTH_SIZE]     = XCP_LOBYTE(Xcp_State.counter);
+    Xcp_CtoOut.data[XCP_TRANSPORT_LAYER_LENGTH_SIZE] = XCP_LOBYTE(Xcp_State.counter);
     Xcp_CtoOut.data[XCP_TRANSPORT_LAYER_LENGTH_SIZE + 1] = XCP_HIBYTE(Xcp_State.counter);
     Xcp_State.counter++;
 #endif /* XCP_TRANSPORT_LAYER_COUNTER_SIZE */
@@ -958,41 +979,41 @@ void Xcp_SendCto(void) {
     Xcp_State.statistics.crosSend++;
 #endif /* XCP_ENABLE_STATISTICS */
 
-    XcpTl_Send(Xcp_CtoOut.data, Xcp_CtoOut.len + (uint16_t)XCP_TRANSPORT_LAYER_BUFFER_OFFSET);
+    XcpTl_Send(Xcp_CtoOut.data, Xcp_CtoOut.len + (uint16_t) XCP_TRANSPORT_LAYER_BUFFER_OFFSET);
 }
 
 #if XCP_ENABLE_DAQ_COMMANDS == XCP_ON
 
-    #if (XCP_DAQ_ENABLE_PID_OFF == XCP_ON) && (XCP_TRANSPORT_LAYER == XCP_ON_CAN)
+#if (XCP_DAQ_ENABLE_PID_OFF == XCP_ON) && (XCP_TRANSPORT_LAYER == XCP_ON_CAN)
 uint32_t Xcp_DtoCanId = 0;
-    #endif
+#endif
 
 void Xcp_SendDto(void) {
-    #if XCP_TRANSPORT_LAYER_LENGTH_SIZE != 0
+#if XCP_TRANSPORT_LAYER_LENGTH_SIZE != 0
     const uint16_t len = Xcp_DtoOut.len;
-    #endif /* XCP_TRANSPORT_LAYER_LENGTH_SIZE */
+#endif /* XCP_TRANSPORT_LAYER_LENGTH_SIZE */
 
-    #if XCP_TRANSPORT_LAYER_LENGTH_SIZE == 1
+#if XCP_TRANSPORT_LAYER_LENGTH_SIZE == 1
     Xcp_DtoOut.data[0] = XCP_LOBYTE(len);
-    #elif XCP_TRANSPORT_LAYER_LENGTH_SIZE == 2
+#elif XCP_TRANSPORT_LAYER_LENGTH_SIZE == 2
     Xcp_DtoOut.data[0] = XCP_LOBYTE(len);
     Xcp_DtoOut.data[1] = XCP_HIBYTE(len);
-    #endif /* XCP_TRANSPORT_LAYER_LENGTH_SIZE */
+#endif /* XCP_TRANSPORT_LAYER_LENGTH_SIZE */
 
-    #if XCP_TRANSPORT_LAYER_COUNTER_SIZE == 1
+#if XCP_TRANSPORT_LAYER_COUNTER_SIZE == 1
     Xcp_DtoOut.data[XCP_TRANSPORT_LAYER_LENGTH_SIZE] = XCP_LOBYTE(Xcp_State.counter);
     Xcp_State.counter++;
-    #elif XCP_TRANSPORT_LAYER_COUNTER_SIZE == 2
-    Xcp_DtoOut.data[XCP_TRANSPORT_LAYER_LENGTH_SIZE]     = XCP_LOBYTE(Xcp_State.counter);
+#elif XCP_TRANSPORT_LAYER_COUNTER_SIZE == 2
+    Xcp_DtoOut.data[XCP_TRANSPORT_LAYER_LENGTH_SIZE] = XCP_LOBYTE(Xcp_State.counter);
     Xcp_DtoOut.data[XCP_TRANSPORT_LAYER_LENGTH_SIZE + 1] = XCP_HIBYTE(Xcp_State.counter);
     Xcp_State.counter++;
-    #endif /* XCP_TRANSPORT_LAYER_COUNTER_SIZE */
+#endif /* XCP_TRANSPORT_LAYER_COUNTER_SIZE */
 
-    #if XCP_ENABLE_STATISTICS == XCP_ON
+#if XCP_ENABLE_STATISTICS == XCP_ON
     Xcp_State.statistics.crosSend++;
-    #endif /* XCP_ENABLE_STATISTICS */
+#endif /* XCP_ENABLE_STATISTICS */
 
-    XcpTl_Send(Xcp_DtoOut.data, Xcp_DtoOut.len + (uint16_t)XCP_TRANSPORT_LAYER_BUFFER_OFFSET);
+    XcpTl_Send(Xcp_DtoOut.data, Xcp_DtoOut.len + (uint16_t) XCP_TRANSPORT_LAYER_BUFFER_OFFSET);
 }
 
 uint8_t *Xcp_GetDtoOutPtr(void) {
@@ -1013,7 +1034,8 @@ void Xcp_SetCtoOutLen(uint16_t len) {
     Xcp_CtoOut.len = len;
 }
 
-void Xcp_Send8(uint8_t len, uint8_t b0, uint8_t b1, uint8_t b2, uint8_t b3, uint8_t b4, uint8_t b5, uint8_t b6, uint8_t b7) {
+void Xcp_Send8(uint8_t len, uint8_t b0, uint8_t b1, uint8_t b2, uint8_t b3, uint8_t b4, uint8_t b5, uint8_t b6,
+               uint8_t b7) {
     uint8_t *dataOut = Xcp_GetCtoOutPtr();
 
 #if XCP_ON_CAN_MAX_DLC_REQUIRED == XCP_ON
@@ -1079,31 +1101,31 @@ void Xcp_SlaveBlockTransferSetActive(bool onOff) {
 }
 
 void Xcp_UploadSingleBlock(void) {
-    uint8_t    *dataOut = XCP_NULL;
-    uint8_t     length  = UINT8(0x00);
-    Xcp_MtaType dst     = { 0, 0 };
+    uint8_t *dataOut = XCP_NULL;
+    uint8_t length = UINT8(0x00);
+    Xcp_MtaType dst = {0, 0};
 
     if (!Xcp_SlaveBlockTransferIsActive()) {
         return;
     }
-    dataOut     = Xcp_GetCtoOutPtr();
-    dataOut[0]  = (uint8_t)ERR_SUCCESS;
-    dst.address = (Xcp_PointerSizeType)(dataOut + 1);
-    dst.ext     = (uint8_t)0;
+    dataOut = Xcp_GetCtoOutPtr();
+    dataOut[0] = (uint8_t) ERR_SUCCESS;
+    dst.address = (Xcp_PointerSizeType) (dataOut + 1);
+    dst.ext = (uint8_t) 0;
 
     if (Xcp_State.slaveBlockModeState.remaining <= (XCP_MAX_CTO - 1)) {
         length = Xcp_State.slaveBlockModeState.remaining;
 
-    #if XCP_ON_CAN_MAX_DLC_REQUIRED == XCP_ON
-        Xcp_SetCtoOutLen(UINT16(XCP_MAX_CTO));
-    #else
-        Xcp_SetCtoOutLen(length + UINT16(1));
-    #endif /* XCP_ON_CAN_MAX_DLC_REQUIRED */
+#if XCP_ON_CAN_MAX_DLC_REQUIRED == XCP_ON
+Xcp_SetCtoOutLen(UINT16(XCP_MAX_CTO));
+#else
+Xcp_SetCtoOutLen(length+ UINT16(1));
+#endif /* XCP_ON_CAN_MAX_DLC_REQUIRED */
 
-        // printf("PART BLOCK: %08x LEN% 02x\n", Xcp_State.mta.address, length);
-        Xcp_CopyMemory(dst, Xcp_State.mta, (uint32_t)length);
-        XCP_INCREMENT_MTA(length);
-        Xcp_State.slaveBlockModeState.remaining -= length;
+// printf("PART BLOCK: %08x LEN% 02x\n", Xcp_State.mta.address, length);
+Xcp_CopyMemory(dst, Xcp_State.mta, (uint32_t)length);
+XCP_INCREMENT_MTA(length);
+Xcp_State.slaveBlockModeState.remaining-= length;
     } else {
         Xcp_SetCtoOutLen(UINT16(XCP_MAX_CTO));
         // printf("FULL BLOCK: %08x\n", Xcp_State.mta.address);
@@ -1112,8 +1134,8 @@ void Xcp_UploadSingleBlock(void) {
         Xcp_State.slaveBlockModeState.remaining -= (XCP_MAX_CTO - 1);
     }
 
-    Xcp_SendCto();
-    if (Xcp_State.slaveBlockModeState.remaining == UINT8(0)) {
+Xcp_SendCto();
+    if (Xcp_State.slaveBlockModeState.remaining== UINT8(0)) {
         Xcp_SlaveBlockTransferSetActive((bool)XCP_FALSE);
         // printf("FINISHED.\n");
         // printf("----------------------------------------\n");
@@ -1126,24 +1148,24 @@ XCP_STATIC
 void Xcp_Upload(uint8_t len) {
     uint8_t *dataOut = Xcp_GetCtoOutPtr();
 #if XCP_ENABLE_SLAVE_BLOCKMODE == XCP_OFF
-    Xcp_MtaType dst = { 0 };
-    dataOut[0]      = (uint8_t)ERR_SUCCESS;
-    dst.address     = (Xcp_PointerSizeType)(dataOut + 1);
-    dst.ext         = (uint8_t)0;
+    Xcp_MtaType dst = {0};
+    dataOut[0] = (uint8_t) ERR_SUCCESS;
+    dst.address = (Xcp_PointerSizeType) (dataOut + 1);
+    dst.ext = (uint8_t) 0;
 
-    Xcp_CopyMemory(dst, Xcp_State.mta, (uint32_t)len);
+    Xcp_CopyMemory(dst, Xcp_State.mta, (uint32_t) len);
     XCP_INCREMENT_MTA(len);
-    #if XCP_ON_CAN_MAX_DLC_REQUIRED == XCP_ON
+#if XCP_ON_CAN_MAX_DLC_REQUIRED == XCP_ON
     Xcp_SetCtoOutLen(UINT16(XCP_MAX_CTO));
-    #else
+#else
     Xcp_SetCtoOutLen(len + UINT16(1));
-    #endif /* XCP_ON_CAN_MAX_DLC_REQUIRED */
+#endif /* XCP_ON_CAN_MAX_DLC_REQUIRED */
     Xcp_SendCto();
 #else
     Xcp_State.slaveBlockModeState.remaining = len;
 
     // printf("----------------------------------------\n");
-    Xcp_SlaveBlockTransferSetActive((bool)XCP_TRUE);
+    Xcp_SlaveBlockTransferSetActive((bool) XCP_TRUE);
     Xcp_UploadSingleBlock();
 #endif /* XCP_ENABLE_SLAVE_BLOCKMODE */
 }
@@ -1220,15 +1242,15 @@ XCP_STATIC uint16_t Xcp_GetCommandMinLength(uint8_t cmd) {
     }
 }
 
-XCP_STATIC bool Xcp_IsCtoLengthValid(Xcp_PduType const * const pdu) {
+XCP_STATIC bool Xcp_IsCtoLengthValid(Xcp_PduType const *const pdu) {
     uint32_t requiredLength = 0;
-    uint8_t  cmd            = 0;
+    uint8_t cmd = 0;
 
     if ((pdu == XCP_NULL) || (pdu->data == XCP_NULL) || (pdu->len == UINT16(0)) || (pdu->len > XCP_MAX_CTO)) {
         return false;
     }
 
-    cmd            = pdu->data[0];
+    cmd = pdu->data[0];
     requiredLength = Xcp_GetCommandMinLength(cmd);
     if (pdu->len < requiredLength) {
         return false;
@@ -1239,7 +1261,7 @@ XCP_STATIC bool Xcp_IsCtoLengthValid(Xcp_PduType const * const pdu) {
         case XCP_DOWNLOAD:
         case XCP_DOWNLOAD_NEXT:
         case XCP_PROGRAM:
-            requiredLength = UINT32(2) + (uint32_t)pdu->data[1];
+            requiredLength = UINT32(2) + (uint32_t) pdu->data[1];
 #if XCP_ENABLE_MASTER_BLOCKMODE == XCP_ON
             if ((cmd == XCP_DOWNLOAD) || (cmd == XCP_DOWNLOAD_NEXT)) {
                 requiredLength = UINT32(2) + XCP_MIN((uint32_t)pdu->data[1], (uint32_t)XCP_DOWNLOAD_PAYLOAD_LENGTH);
@@ -1247,10 +1269,10 @@ XCP_STATIC bool Xcp_IsCtoLengthValid(Xcp_PduType const * const pdu) {
 #endif
             break;
         case XCP_SHORT_DOWNLOAD:
-            requiredLength = UINT32(8) + (uint32_t)pdu->data[1];
+            requiredLength = UINT32(8) + (uint32_t) pdu->data[1];
             break;
         case WRITE_DAQ_MULTIPLE:
-            requiredLength = UINT32(2) + ((uint32_t)pdu->data[1] * UINT32(8));
+            requiredLength = UINT32(2) + ((uint32_t) pdu->data[1] * UINT32(8));
             if (requiredLength > XCP_MAX_CTO) {
                 return false;
             }
@@ -1280,7 +1302,7 @@ XCP_STATIC bool Xcp_IsCtoLengthValid(Xcp_PduType const * const pdu) {
  * @param pdu
  */
 
-void Xcp_DispatchCommand(Xcp_PduType const * const pdu) {
+void Xcp_DispatchCommand(Xcp_PduType const *const pdu) {
     uint8_t cmd = 0;
 
     if (!Xcp_IsCtoLengthValid(pdu)) {
@@ -1291,7 +1313,7 @@ void Xcp_DispatchCommand(Xcp_PduType const * const pdu) {
     cmd = pdu->data[0];
     // DBG_TRACE("<- ");
 
-    if (Xcp_State.connected == (bool)XCP_TRUE) {
+    if (Xcp_State.connected == (bool) XCP_TRUE) {
         /*DBG_PRINT2("CMD: [%02X]\n\r", cmd); */
 
         if (Xcp_IsBusy()) {
@@ -1363,7 +1385,7 @@ uint8_t Xcp_GetResourceMask(void) {
 */
 XCP_STATIC
 
-void Xcp_CommandNotImplemented_Res(Xcp_PduType const * const pdu) {
+void Xcp_CommandNotImplemented_Res(Xcp_PduType const *const pdu) {
     DBG_TRACE("Command not implemented [%02X].\n\r", pdu->data[0]);
     Xcp_ErrorResponse(UINT8(ERR_CMD_UNKNOWN));
 }
@@ -1371,22 +1393,22 @@ void Xcp_CommandNotImplemented_Res(Xcp_PduType const * const pdu) {
 #if XCP_ENABLE_LEVEL1_COMMANDS == XCP_ON
 XCP_STATIC
 
-void Xcp_Level1Command_Res(Xcp_PduType const * const pdu) {
+void Xcp_Level1Command_Res(Xcp_PduType const *const pdu) {
     const uint8_t level1Cmd = pdu->data[1];
     switch (level1Cmd) {
-    #if XCP_ENABLE_GET_VERSION == XCP_ON
+#if XCP_ENABLE_GET_VERSION == XCP_ON
         case XCP_GET_VERSION:
             Xcp_GetVersion_Res(pdu);
             break;
-    #endif /* XCP_ENABLE_GET_VERSION */
-    #if (XCP_ENABLE_DAQ_COMMANDS == XCP_ON) && (XCP_DAQ_ENABLE_PACKED_MODE == XCP_ON)
+#endif /* XCP_ENABLE_GET_VERSION */
+#if (XCP_ENABLE_DAQ_COMMANDS == XCP_ON) && (XCP_DAQ_ENABLE_PACKED_MODE == XCP_ON)
         case XCP_SET_DAQ_PACKED_MODE:
             Xcp_SetDaqPackedMode_Res(pdu);
             break;
         case XCP_GET_DAQ_PACKED_MODE:
             Xcp_GetDaqPackedMode_Res(pdu);
             break;
-    #endif /* XCP_DAQ_ENABLE_PACKED_MODE */
+#endif /* XCP_DAQ_ENABLE_PACKED_MODE */
         default:
             Xcp_CommandNotImplemented_Res(pdu);
             break;
@@ -1397,7 +1419,7 @@ void Xcp_Level1Command_Res(Xcp_PduType const * const pdu) {
 #if XCP_ENABLE_GET_VERSION == XCP_ON
 XCP_STATIC
 
-void Xcp_GetVersion_Res(Xcp_PduType const * const pdu) {
+void Xcp_GetVersion_Res(Xcp_PduType const *const pdu) {
     DBG_TRACE("GET_VERSION\n\r");
     Xcp_Send8(
         UINT8(6), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(0), /* Reserved */
@@ -1409,13 +1431,14 @@ void Xcp_GetVersion_Res(Xcp_PduType const * const pdu) {
 
 #if (XCP_ENABLE_DAQ_COMMANDS == XCP_ON) && (XCP_DAQ_ENABLE_PACKED_MODE == XCP_ON)
 
-XCP_STATIC void Xcp_SetDaqPackedMode_Res(Xcp_PduType const * const pdu) {
-    const XcpDaq_ListIntegerType daqListNumber = (XcpDaq_ListIntegerType)Xcp_GetWord(pdu, UINT8(2));
-    const uint8_t                packedMode    = Xcp_GetByte(pdu, UINT8(4));
-    const uint8_t                tsMode        = Xcp_GetByte(pdu, UINT8(5));
-    const uint16_t               sampleCount   = Xcp_GetWord(pdu, UINT8(6));
+XCP_STATIC void Xcp_SetDaqPackedMode_Res(Xcp_PduType const *const pdu) {
+    const XcpDaq_ListIntegerType daqListNumber = (XcpDaq_ListIntegerType) Xcp_GetWord(pdu, UINT8(2));
+    const uint8_t packedMode = Xcp_GetByte(pdu, UINT8(4));
+    const uint8_t tsMode = Xcp_GetByte(pdu, UINT8(5));
+    const uint16_t sampleCount = Xcp_GetWord(pdu, UINT8(6));
 
-    DBG_TRACE("SET_DAQ_PACKED_MODE [daq: %u mode: %u ts: 0x%02X samples: %u]\n\r", daqListNumber, packedMode, tsMode, sampleCount);
+    DBG_TRACE("SET_DAQ_PACKED_MODE [daq: %u mode: %u ts: 0x%02X samples: %u]\n\r", daqListNumber, packedMode, tsMode,
+              sampleCount);
 
     XCP_ASSERT_PGM_IDLE();
     XCP_ASSERT_UNLOCKED(XCP_RESOURCE_DAQ);
@@ -1430,28 +1453,28 @@ XCP_STATIC void Xcp_SetDaqPackedMode_Res(Xcp_PduType const * const pdu) {
         return;
     }
     if (packedMode != XCP_DAQ_PACKED_MODE_NOT_PACKED) {
-    #if XCP_DAQ_ENABLE_TIMESTAMPING == XCP_OFF
-        Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
+#if XCP_DAQ_ENABLE_TIMESTAMPING == XCP_OFF
+Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
         return;
-    #else
-        if ((tsMode > XCP_DAQ_PACKED_TIMESTAMP_FIRST_SAMPLE) || (sampleCount == UINT16(0)) ||
-            (sampleCount > UINT16(XCP_DAQ_PACKED_MAX_SAMPLE_COUNT))) {
+#else
+if ((tsMode> XCP_DAQ_PACKED_TIMESTAMP_FIRST_SAMPLE) || (sampleCount== UINT16(0)) ||
+(sampleCount> UINT16(XCP_DAQ_PACKED_MAX_SAMPLE_COUNT))) {
             Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
             return;
         }
-    #endif
-    }
-
-    XcpDaq_SetPackedMode(daqListNumber, packedMode, tsMode, sampleCount);
-    Xcp_PositiveResponse();
+#endif
 }
 
-XCP_STATIC void Xcp_GetDaqPackedMode_Res(Xcp_PduType const * const pdu) {
-    const XcpDaq_ListIntegerType daqListNumber = (XcpDaq_ListIntegerType)Xcp_GetWord(pdu, UINT8(2));
-    uint8_t                      packedMode    = UINT8(0);
-    uint8_t                      tsMode        = UINT8(0);
-    uint16_t                     sampleCount   = UINT16(0);
-    uint8_t                     *dataOut       = XCP_NULL;
+XcpDaq_SetPackedMode(daqListNumber, packedMode, tsMode, sampleCount);
+Xcp_PositiveResponse();
+}
+
+XCP_STATIC void Xcp_GetDaqPackedMode_Res(Xcp_PduType const *const pdu) {
+    const XcpDaq_ListIntegerType daqListNumber = (XcpDaq_ListIntegerType) Xcp_GetWord(pdu, UINT8(2));
+    uint8_t packedMode = UINT8(0);
+    uint8_t tsMode = UINT8(0);
+    uint16_t sampleCount = UINT16(0);
+    uint8_t *dataOut = XCP_NULL;
 
     DBG_TRACE("GET_DAQ_PACKED_MODE [daq: %u]\n\r", daqListNumber);
 
@@ -1480,14 +1503,14 @@ XCP_STATIC void Xcp_GetDaqPackedMode_Res(Xcp_PduType const * const pdu) {
 
 XCP_STATIC
 
-void Xcp_Connect_Res(Xcp_PduType const * const pdu) {
-    uint8_t resource      = UINT8(0x00);
+void Xcp_Connect_Res(Xcp_PduType const *const pdu) {
+    uint8_t resource = UINT8(0x00);
     uint8_t commModeBasic = UINT8(0x00);
 
     DBG_TRACE("CONNECT\n\r");
 
-    if (Xcp_State.connected == (bool)XCP_FALSE) {
-        Xcp_State.connected = (bool)XCP_TRUE;
+    if (Xcp_State.connected == (bool) XCP_FALSE) {
+        Xcp_State.connected = (bool) XCP_TRUE;
         /* TODO: Init stuff */
     }
 
@@ -1515,7 +1538,7 @@ void Xcp_Connect_Res(Xcp_PduType const * const pdu) {
 
 XCP_STATIC
 
-void Xcp_Disconnect_Res(Xcp_PduType const * const pdu) {
+void Xcp_Disconnect_Res(Xcp_PduType const *const pdu) {
     DBG_TRACE("DISCONNECT\n\r\n\r");
 
     XCP_ASSERT_PGM_IDLE();
@@ -1525,7 +1548,7 @@ void Xcp_Disconnect_Res(Xcp_PduType const * const pdu) {
 
 XCP_STATIC
 
-void Xcp_GetStatus_Res(Xcp_PduType const * const pdu) {
+void Xcp_GetStatus_Res(Xcp_PduType const *const pdu) {
     DBG_TRACE("GET_STATUS\n\r");
 
     Xcp_Send8(
@@ -1534,17 +1557,17 @@ void Xcp_GetStatus_Res(Xcp_PduType const * const pdu) {
         Xcp_State.resourceProtection, /* Current resource protection status */
 #else
         UINT8(0x00), /* Everything is unprotected. */
-#endif               /* XCP_ENABLE_RESOURCE_PROTECTION */
+#endif /* XCP_ENABLE_RESOURCE_PROTECTION */
         UINT8(0x00), /* Reserved */
-        UINT8(0),    /* Session configuration id */
-        UINT8(0),    /* "                      " */
+        UINT8(0), /* Session configuration id */
+        UINT8(0), /* "                      " */
         UINT8(0), UINT8(0)
     );
 }
 
 XCP_STATIC
 
-void Xcp_Synch_Res(Xcp_PduType const * const pdu) {
+void Xcp_Synch_Res(Xcp_PduType const *const pdu) {
     DBG_TRACE("SYNCH\n\r");
     Xcp_ErrorResponse(UINT8(ERR_CMD_SYNCH));
 }
@@ -1553,22 +1576,22 @@ void Xcp_Synch_Res(Xcp_PduType const * const pdu) {
 
 XCP_STATIC
 
-void Xcp_GetCommModeInfo_Res(Xcp_PduType const * const pdu) {
+void Xcp_GetCommModeInfo_Res(Xcp_PduType const *const pdu) {
     uint8_t commModeOptional = UINT8(0);
 
     DBG_TRACE("GET_COMM_MODE_INFO\n\r");
 
-    #if XCP_ENABLE_MASTER_BLOCKMODE == XCP_ON
+#if XCP_ENABLE_MASTER_BLOCKMODE == XCP_ON
     commModeOptional |= XCP_MASTER_BLOCK_MODE;
-    #endif /* XCP_ENABLE_MASTER_BLOCKMODE */
+#endif /* XCP_ENABLE_MASTER_BLOCKMODE */
 
-    #if XCP_ENABLE_INTERLEAVED_MODE == XCP_ON
+#if XCP_ENABLE_INTERLEAVED_MODE == XCP_ON
     commModeOptional |= XCP_INTERLEAVED_MODE;
-    #endif /* XCP_ENABLE_INTERLEAVED_MODE */
+#endif /* XCP_ENABLE_INTERLEAVED_MODE */
 
     Xcp_Send8(
         UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(0), /* Reserved */
-        commModeOptional, UINT8(0),                           /* Reserved */
+        commModeOptional, UINT8(0), /* Reserved */
         UINT8(XCP_MAX_BS), UINT8(XCP_MIN_ST), UINT8(XCP_QUEUE_SIZE), UINT8(XCP_DRIVER_VERSION)
     );
 }
@@ -1579,39 +1602,39 @@ void Xcp_GetCommModeInfo_Res(Xcp_PduType const * const pdu) {
 
 XCP_STATIC
 
-void Xcp_GetId_Res(Xcp_PduType const * const pdu) {
-    uint8_t               idType       = Xcp_GetByte(pdu, UINT8(1));
-    static uint8_t const *response     = XCP_NULL;
-    uint32_t              response_len = UINT32(0);
-    bool                  valid        = XCP_TRUE;
+void Xcp_GetId_Res(Xcp_PduType const *const pdu) {
+    uint8_t idType = Xcp_GetByte(pdu, UINT8(1));
+    static uint8_t const *response = XCP_NULL;
+    uint32_t response_len = UINT32(0);
+    bool valid = XCP_TRUE;
 
     DBG_TRACE("GET_ID [type: 0x%02x]\n\r", idType);
 
     switch (idType) {
         case 0:
-            response     = Xcp_GetId0.name;
+            response = Xcp_GetId0.name;
             response_len = Xcp_GetId0.len;
             break;
         case 1:
-            response     = Xcp_GetId1.name;
+            response = Xcp_GetId1.name;
             response_len = Xcp_GetId1.len;
             break;
-    #if XCP_ENABLE_GET_ID_EPK == XCP_ON
+#if XCP_ENABLE_GET_ID_EPK == XCP_ON
         case 5:
-            response     = (uint8_t const *)&Xcp_EEPROM_Kennung[0];
+            response = (uint8_t const *) &Xcp_EEPROM_Kennung[0];
             response_len = XcpUtl_StrLen(Xcp_EEPROM_Kennung);
             break;
-    #endif /* XCP_ENABLE_GET_ID_EPK */
+#endif /* XCP_ENABLE_GET_ID_EPK */
         default:
-    #if XCP_ENABLE_GET_ID_HOOK == XCP_ON
+#if XCP_ENABLE_GET_ID_HOOK == XCP_ON
             if (!Xcp_HookFunction_GetId(idType, &response, &response_len)) {
                 response_len = 0;
-                valid        = XCP_FALSE;
+                valid = XCP_FALSE;
             }
-    #else
+#else
             response_len = 0;
-            valid        = XCP_FALSE;
-    #endif /* XCP_ENABLE_GET_ID_HOOK */
+            valid = XCP_FALSE;
+#endif /* XCP_ENABLE_GET_ID_HOOK */
             break;
     }
     if (valid) {
@@ -1628,48 +1651,48 @@ void Xcp_GetId_Res(Xcp_PduType const * const pdu) {
 #if XCP_ENABLE_GET_SEED == XCP_ON
 XCP_STATIC
 
-void Xcp_GetSeed_Res(Xcp_PduType const * const pdu) {
-    uint8_t         mode     = Xcp_GetByte(pdu, UINT8(1));
-    uint8_t         resource = Xcp_GetByte(pdu, UINT8(2));
-    Xcp_1DArrayType seed     = { 0 };
-    uint8_t         length   = UINT8(0);
-    uint8_t        *dataOut  = Xcp_GetCtoOutPtr();
+void Xcp_GetSeed_Res(Xcp_PduType const *const pdu) {
+    uint8_t mode = Xcp_GetByte(pdu, UINT8(1));
+    uint8_t resource = Xcp_GetByte(pdu, UINT8(2));
+    Xcp_1DArrayType seed = {0};
+    uint8_t length = UINT8(0);
+    uint8_t *dataOut = Xcp_GetCtoOutPtr();
 
     DBG_TRACE("GET_SEED [mode: %02x resource: %02x]\n\r", mode, resource);
 
     XCP_ASSERT_PGM_IDLE();
     switch (resource) {
         case XCP_RESOURCE_PGM:
-    #if XCP_ENABLE_PGM_COMMANDS == XCP_OFF
+#if XCP_ENABLE_PGM_COMMANDS == XCP_OFF
             Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
             return;
-    #else
+#else
             break;
-    #endif /* XCP_ENABLE_PGM_COMMANDS */
+#endif /* XCP_ENABLE_PGM_COMMANDS */
         case XCP_RESOURCE_STIM:
 
-    #if XCP_ENABLE_STIM == XCP_OFF
+#if XCP_ENABLE_STIM == XCP_OFF
             Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
             return;
-    #else
+#else
             break;
-    #endif /* XCP_ENABLE_STIM */
+#endif /* XCP_ENABLE_STIM */
         case XCP_RESOURCE_DAQ:
 
-    #if XCP_ENABLE_DAQ_COMMANDS == XCP_OFF
+#if XCP_ENABLE_DAQ_COMMANDS == XCP_OFF
             Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
             return;
-    #else
+#else
             break;
-    #endif /* XCP_ENABLE_DAQ_COMMANDS */
+#endif /* XCP_ENABLE_DAQ_COMMANDS */
         case XCP_RESOURCE_CAL_PAG:
 
-    #if (XCP_ENABLE_CAL_COMMANDS == XCP_OFF) && (XCP_ENABLE_PAG_COMMANDS == XCP_OFF)
+#if (XCP_ENABLE_CAL_COMMANDS == XCP_OFF) && (XCP_ENABLE_PAG_COMMANDS == XCP_OFF)
             Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
             return;
-    #else
+#else
             break;
-    #endif /* XCP_ENABLE_CAL_COMMANDS */
+#endif /* XCP_ENABLE_CAL_COMMANDS */
         default:
             Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
             return;
@@ -1679,7 +1702,7 @@ void Xcp_GetSeed_Res(Xcp_PduType const * const pdu) {
         Xcp_HookFunction_GetSeed(resource, &seed); /* User supplied callout. */
         length = XCP_MIN(XCP_MAX_CTO - UINT16(2), seed.length);
         XCP_ASSERT_LE(length, XCP_TRANSPORT_LAYER_CTO_BUFFER_SIZE - 2);
-        XcpUtl_MemCopy(dataOut + UINT16(2), seed.data, (uint32_t)length);
+        XcpUtl_MemCopy(dataOut + UINT16(2), seed.data, (uint32_t) length);
     } else {
         /* Resource already unlocked. */
         length = UINT8(0);
@@ -1687,11 +1710,11 @@ void Xcp_GetSeed_Res(Xcp_PduType const * const pdu) {
     Xcp_State.seedRequested |= resource;
     dataOut[0] = UINT8(ERR_SUCCESS);
     dataOut[1] = length;
-    #if XCP_ON_CAN_MAX_DLC_REQUIRED == XCP_ON
+#if XCP_ON_CAN_MAX_DLC_REQUIRED == XCP_ON
     Xcp_SetCtoOutLen(UINT16(XCP_MAX_CTO));
-    #else
+#else
     Xcp_SetCtoOutLen(length + UINT16(2));
-    #endif /* XCP_ON_CAN_MAX_DLC_REQUIRED */
+#endif /* XCP_ON_CAN_MAX_DLC_REQUIRED */
     Xcp_SendCto();
 }
 #endif /* XCP_ENABLE_GET_SEED */
@@ -1699,9 +1722,9 @@ void Xcp_GetSeed_Res(Xcp_PduType const * const pdu) {
 #if XCP_ENABLE_UNLOCK == XCP_ON
 XCP_STATIC
 
-void Xcp_Unlock_Res(Xcp_PduType const * const pdu) {
-    uint8_t         length = Xcp_GetByte(pdu, UINT8(1));
-    Xcp_1DArrayType key    = { 0 };
+void Xcp_Unlock_Res(Xcp_PduType const *const pdu) {
+    uint8_t length = Xcp_GetByte(pdu, UINT8(1));
+    Xcp_1DArrayType key = {0};
 
     DBG_TRACE("UNLOCK [length: %u]\n\r", length);
 
@@ -1712,7 +1735,7 @@ void Xcp_Unlock_Res(Xcp_PduType const * const pdu) {
     }
 
     key.length = length;
-    key.data   = pdu->data + 2;
+    key.data = pdu->data + 2;
 
     if (Xcp_HookFunction_Unlock(Xcp_State.seedRequested, &key)) {
         /* User supplied callout. */
@@ -1734,23 +1757,23 @@ void Xcp_Unlock_Res(Xcp_PduType const * const pdu) {
 
 XCP_STATIC
 
-void Xcp_Upload_Res(Xcp_PduType const * const pdu) {
+void Xcp_Upload_Res(Xcp_PduType const *const pdu) {
     uint8_t len = Xcp_GetByte(pdu, UINT8(1));
 
     DBG_TRACE("UPLOAD [len: %u]\n\r", len);
 
     XCP_ASSERT_PGM_IDLE();
     XCP_CHECK_MEMORY_ACCESS(Xcp_State.mta, len, XCP_MEM_ACCESS_READ, XCP_FALSE);
-    #if XCP_ENABLE_SLAVE_BLOCKMODE == XCP_OFF
-    if (len > UINT8(XCP_MAX_CTO - 1)) {
+#if XCP_ENABLE_SLAVE_BLOCKMODE == XCP_OFF
+if (len> UINT8(XCP_MAX_CTO - 1)) {
         Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
         return;
     }
-    #else
+#else
 
-    #endif /* XCP_ENABLE_SLAVE_BLOCKMODE */
+#endif /* XCP_ENABLE_SLAVE_BLOCKMODE */
 
-    Xcp_Upload(len);
+Xcp_Upload(len);
 }
 
 #endif /* XCP_ENABLE_UPLOAD */
@@ -1759,9 +1782,9 @@ void Xcp_Upload_Res(Xcp_PduType const * const pdu) {
 
 XCP_STATIC
 
-void Xcp_ShortUpload_Res(Xcp_PduType const * const pdu) {
-    uint8_t     len = Xcp_GetByte(pdu, UINT8(1));
-    Xcp_MtaType mta = { 0 };
+void Xcp_ShortUpload_Res(Xcp_PduType const *const pdu) {
+    uint8_t len = Xcp_GetByte(pdu, UINT8(1));
+    Xcp_MtaType mta = {0};
 
     DBG_TRACE("SHORT-UPLOAD [len: %u]\n\r", len);
 
@@ -1771,7 +1794,7 @@ void Xcp_ShortUpload_Res(Xcp_PduType const * const pdu) {
         return;
     }
 
-    mta.ext     = Xcp_GetByte(pdu, UINT8(3));
+    mta.ext = Xcp_GetByte(pdu, UINT8(3));
     mta.address = Xcp_GetDWord(pdu, UINT8(4));
     XCP_CHECK_MEMORY_ACCESS(mta, len, XCP_MEM_ACCESS_READ, (bool)XCP_FALSE);
     Xcp_State.mta = mta;
@@ -1784,8 +1807,8 @@ void Xcp_ShortUpload_Res(Xcp_PduType const * const pdu) {
 
 XCP_STATIC
 
-void Xcp_SetMta_Res(Xcp_PduType const * const pdu) {
-    Xcp_State.mta.ext     = Xcp_GetByte(pdu, UINT8(3));
+void Xcp_SetMta_Res(Xcp_PduType const *const pdu) {
+    Xcp_State.mta.ext = Xcp_GetByte(pdu, UINT8(3));
     Xcp_State.mta.address = Xcp_GetDWord(pdu, UINT8(4));
 
     DBG_TRACE("SET_MTA [address: 0x%" PRIxPTR " ext: 0x%02x]\n\r", (uintptr_t)Xcp_State.mta.address, Xcp_State.mta.ext);
@@ -1808,37 +1831,38 @@ void Xcp_SendChecksumPositiveResponse(Xcp_ChecksumType checksum) {
 void Xcp_SendChecksumOutOfRangeResponse(void) {
     Xcp_Send8(
         UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_ERR), UINT8(ERR_OUT_OF_RANGE), UINT8(0), UINT8(0),
-        XCP_LOBYTE(XCP_LOWORD(XCP_CHECKSUM_MAXIMUM_BLOCK_SIZE)), XCP_HIBYTE(XCP_LOWORD(XCP_CHECKSUM_MAXIMUM_BLOCK_SIZE)),
+        XCP_LOBYTE(XCP_LOWORD(XCP_CHECKSUM_MAXIMUM_BLOCK_SIZE)),
+        XCP_HIBYTE(XCP_LOWORD(XCP_CHECKSUM_MAXIMUM_BLOCK_SIZE)),
         XCP_LOBYTE(XCP_HIWORD(XCP_CHECKSUM_MAXIMUM_BLOCK_SIZE)), XCP_HIBYTE(XCP_HIWORD(XCP_CHECKSUM_MAXIMUM_BLOCK_SIZE))
     );
 }
 
 XCP_STATIC
 
-void Xcp_BuildChecksum_Res(Xcp_PduType const * const pdu) {
-    uint32_t         blockSize = Xcp_GetDWord(pdu, UINT8(4));
-    Xcp_ChecksumType checksum  = (Xcp_ChecksumType)0;
+void Xcp_BuildChecksum_Res(Xcp_PduType const *const pdu) {
+    uint32_t blockSize = Xcp_GetDWord(pdu, UINT8(4));
+    Xcp_ChecksumType checksum = (Xcp_ChecksumType) 0;
 
     DBG_TRACE("BUILD_CHECKSUM [blocksize: %u]\n\r", blockSize);
 
     XCP_ASSERT_PGM_IDLE();
     XCP_CHECK_MEMORY_ACCESS(Xcp_State.mta, blockSize, XCP_MEM_ACCESS_READ, (bool)XCP_FALSE);
-    #if XCP_CHECKSUM_MAXIMUM_BLOCK_SIZE > 0
-    /* We need to range check. */
-    if (blockSize > UINT32(XCP_CHECKSUM_MAXIMUM_BLOCK_SIZE)) {
+#if XCP_CHECKSUM_MAXIMUM_BLOCK_SIZE > 0
+/* We need to range check. */
+if (blockSize> UINT32(XCP_CHECKSUM_MAXIMUM_BLOCK_SIZE)) {
         Xcp_SendChecksumOutOfRangeResponse();
         return;
     }
-    #endif
+#endif
 
-    #if XCP_CHECKSUM_CHUNKED_CALCULATION == XCP_OFF
-    if (!Xcp_CalculateChecksumFromMta(Xcp_State.mta, blockSize, &checksum)) {
+#if XCP_CHECKSUM_CHUNKED_CALCULATION == XCP_OFF
+if (!Xcp_CalculateChecksumFromMta(Xcp_State.mta, blockSize, &checksum)) {
         Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
         return;
     }
-    Xcp_SendChecksumPositiveResponse(checksum);
-    #else
-    if (blockSize <= UINT32(XCP_CHECKSUM_CHUNK_SIZE)) {
+Xcp_SendChecksumPositiveResponse(checksum);
+#else
+if (blockSize<= UINT32(XCP_CHECKSUM_CHUNK_SIZE)) {
         if (!Xcp_CalculateChecksumFromMta(Xcp_State.mta, blockSize, &checksum)) {
             Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
             return;
@@ -1847,20 +1871,20 @@ void Xcp_BuildChecksum_Res(Xcp_PduType const * const pdu) {
     } else {
         Xcp_StartChecksumCalculation(Xcp_State.mta, blockSize);
     }
-    #endif /* XCP_CHECKSUM_CHUNKED_CALCULATION */
+#endif /* XCP_CHECKSUM_CHUNKED_CALCULATION */
 }
 
 #endif /* XCP_ENABLE_BUILD_CHECKSUM */
 
 #if XCP_ENABLE_TRANSPORT_LAYER_CMD
-XCP_STATIC void Xcp_TransportLayerCmd_Res(Xcp_PduType const * const pdu) {
+XCP_STATIC void Xcp_TransportLayerCmd_Res(Xcp_PduType const *const pdu) {
     XCP_ASSERT_PGM_IDLE();
     XcpTl_TransportLayerCmd_Res(pdu);
 }
 #endif /* XCP_ENABLE_TRANSPORT_LAYER_CMD */
 
 #if XCP_ENABLE_USER_CMD
-XCP_STATIC void Xcp_UserCmd_Res(Xcp_PduType const * const pdu) {
+XCP_STATIC void Xcp_UserCmd_Res(Xcp_PduType const *const pdu) {
     XCP_ASSERT_PGM_IDLE();
 }
 #endif /* XCP_ENABLE_USER_CMD */
@@ -1874,43 +1898,44 @@ XCP_STATIC void Xcp_UserCmd_Res(Xcp_PduType const * const pdu) {
 
 XCP_STATIC
 
-void Xcp_Download_Res(Xcp_PduType const * const pdu) {
-    uint8_t        len   = Xcp_GetByte(pdu, UINT8(1));
+void Xcp_Download_Res(Xcp_PduType const *const pdu) {
+    uint8_t len = Xcp_GetByte(pdu, UINT8(1));
     const uint16_t LIMIT = XCP_MAX_BS * XCP_DOWNLOAD_PAYLOAD_LENGTH;
     DBG_TRACE("DOWNLOAD [len: %u]\n\r", len);
 
     XCP_ASSERT_PGM_IDLE();
     XCP_CHECK_MEMORY_ACCESS(Xcp_State.mta, len, XCP_MEM_ACCESS_WRITE, XCP_FALSE);
 
-    #if XCP_ENABLE_MASTER_BLOCKMODE == XCP_ON
-    Xcp_State.masterBlockModeState.blockTransferActive = (bool)XCP_FALSE;
+#if XCP_ENABLE_MASTER_BLOCKMODE == XCP_ON
+    Xcp_State.masterBlockModeState.blockTransferActive = (bool) XCP_FALSE;
     if (len > LIMIT) {
         Xcp_ErrorResponse(ERR_OUT_OF_RANGE); /* Request exceeds max. block size. */
         return;
     } else if (len > XCP_DOWNLOAD_PAYLOAD_LENGTH) {
         /* OK, regular first-frame transfer. */
-        Xcp_State.masterBlockModeState.blockTransferActive = (bool)XCP_TRUE;
-        Xcp_State.masterBlockModeState.remaining           = len - XCP_DOWNLOAD_PAYLOAD_LENGTH;
-        Xcp_Download_Copy((Xcp_PointerSizeType)(uintptr_t)(pdu->data + 2), UINT8(0), UINT32(XCP_DOWNLOAD_PAYLOAD_LENGTH));
+        Xcp_State.masterBlockModeState.blockTransferActive = (bool) XCP_TRUE;
+        Xcp_State.masterBlockModeState.remaining = len - XCP_DOWNLOAD_PAYLOAD_LENGTH;
+        Xcp_Download_Copy((Xcp_PointerSizeType) (uintptr_t) (pdu->data + 2), UINT8(0),
+                          UINT32(XCP_DOWNLOAD_PAYLOAD_LENGTH));
         return;
     }
-    #endif /* XCP_ENABLE_MASTER_BLOCKMODE */
+#endif /* XCP_ENABLE_MASTER_BLOCKMODE */
 
-    #if XCP_ENABLE_MASTER_BLOCKMODE == XCP_OFF
+#if XCP_ENABLE_MASTER_BLOCKMODE == XCP_OFF
     if (len > XCP_DOWNLOAD_PAYLOAD_LENGTH) {
         Xcp_ErrorResponse(ERR_OUT_OF_RANGE); /* Request exceeds max. payload size. */
         return;
     }
-    #endif
-    Xcp_Download_Copy((Xcp_PointerSizeType)(uintptr_t)(pdu->data + 2), UINT8(0), UINT32(len));
+#endif
+    Xcp_Download_Copy((Xcp_PointerSizeType) (uintptr_t) (pdu->data + 2), UINT8(0), UINT32(len));
     Xcp_PositiveResponse();
 }
 
-    #if XCP_ENABLE_DOWNLOAD_NEXT == XCP_ON
-        #if XCP_ENABLE_MASTER_BLOCKMODE == XCP_ON
+#if XCP_ENABLE_DOWNLOAD_NEXT == XCP_ON
+#if XCP_ENABLE_MASTER_BLOCKMODE == XCP_ON
 XCP_STATIC
 
-void Xcp_DownloadNext_Res(Xcp_PduType const * const pdu) {
+void Xcp_DownloadNext_Res(Xcp_PduType const *const pdu) {
     uint8_t remaining = Xcp_GetByte(pdu, UINT8(1));
     uint8_t len;
 
@@ -1923,44 +1948,45 @@ void Xcp_DownloadNext_Res(Xcp_PduType const * const pdu) {
         return;
     }
     len = XCP_MIN(remaining, XCP_DOWNLOAD_PAYLOAD_LENGTH);
-    Xcp_Download_Copy((Xcp_PointerSizeType)(uintptr_t)(pdu->data + 2), UINT8(0), UINT32(len));
+    Xcp_Download_Copy((Xcp_PointerSizeType) (uintptr_t) (pdu->data + 2), UINT8(0), UINT32(len));
     Xcp_State.masterBlockModeState.remaining -= len;
     if (Xcp_State.masterBlockModeState.remaining == UINT8(0)) {
-        Xcp_State.masterBlockModeState.blockTransferActive = (bool)XCP_FALSE;
+        Xcp_State.masterBlockModeState.blockTransferActive = (bool) XCP_FALSE;
         Xcp_PositiveResponse();
     }
 }
-        #endif /* XCP_ENABLE_MASTER_BLOCKMODE */
-    #endif     /* XCP_ENABLE_DOWNLOAD_NEXT */
+#endif /* XCP_ENABLE_MASTER_BLOCKMODE */
+#endif /* XCP_ENABLE_DOWNLOAD_NEXT */
 
-    #if XCP_ENABLE_DOWNLOAD_MAX == XCP_ON
+#if XCP_ENABLE_DOWNLOAD_MAX == XCP_ON
 
 XCP_STATIC
 
-void Xcp_DownloadMax_Res(Xcp_PduType const * const pdu) {
+void Xcp_DownloadMax_Res(Xcp_PduType const *const pdu) {
     DBG_TRACE("DOWNLOAD_MAX\n\r");
 
     XCP_ASSERT_PGM_IDLE();
-    Xcp_Download_Copy((Xcp_PointerSizeType)(uintptr_t)(pdu->data + 1), UINT8(0), UINT32(XCP_DOWNLOAD_PAYLOAD_LENGTH + 1));
+    Xcp_Download_Copy((Xcp_PointerSizeType) (uintptr_t) (pdu->data + 1), UINT8(0),
+                      UINT32(XCP_DOWNLOAD_PAYLOAD_LENGTH + 1));
     Xcp_PositiveResponse();
 }
 
-    #endif /* XCP_ENABLE_DOWNLOAD_MAX */
+#endif /* XCP_ENABLE_DOWNLOAD_MAX */
 
-    #if XCP_ENABLE_SHORT_DOWNLOAD == XCP_ON
+#if XCP_ENABLE_SHORT_DOWNLOAD == XCP_ON
 
 XCP_STATIC
 
-void Xcp_ShortDownload_Res(Xcp_PduType const * const pdu) {
-    uint8_t     len     = Xcp_GetByte(pdu, UINT8(1));
-    uint8_t     addrExt = Xcp_GetByte(pdu, UINT8(3));
-    uint32_t    address = Xcp_GetDWord(pdu, UINT8(4));
-    Xcp_MtaType src     = { 0 };
-    Xcp_MtaType dst     = { 0 };
+void Xcp_ShortDownload_Res(Xcp_PduType const *const pdu) {
+    uint8_t len = Xcp_GetByte(pdu, UINT8(1));
+    uint8_t addrExt = Xcp_GetByte(pdu, UINT8(3));
+    uint32_t address = Xcp_GetDWord(pdu, UINT8(4));
+    Xcp_MtaType src = {0};
+    Xcp_MtaType dst = {0};
 
     DBG_TRACE("SHORT-DOWNLOAD [len: %u address: 0x%08x ext: 0x%02x]\n\r", len, address, addrExt);
     dst.address = address;
-    dst.ext     = addrExt;
+    dst.ext = addrExt;
 
     XCP_ASSERT_PGM_IDLE();
     XCP_CHECK_MEMORY_ACCESS(dst, len, XCP_MEM_ACCESS_WRITE, (bool)XCP_FALSE);
@@ -1969,35 +1995,35 @@ void Xcp_ShortDownload_Res(Xcp_PduType const * const pdu) {
         return;
     }
 
-    src.address = (Xcp_PointerSizeType)pdu->data + 8;
-    src.ext     = UINT8(0);
-    Xcp_CopyMemory(dst, src, (uint32_t)len);
+    src.address = (Xcp_PointerSizeType) pdu->data + 8;
+    src.ext = UINT8(0);
+    Xcp_CopyMemory(dst, src, (uint32_t) len);
 
     XCP_INCREMENT_MTA(len);
 
     Xcp_PositiveResponse();
 }
 
-    #endif /* XCP_ENABLE_SHORT_DOWNLOAD */
+#endif /* XCP_ENABLE_SHORT_DOWNLOAD */
 
-    #if XCP_ENABLE_MODIFY_BITS == XCP_ON
+#if XCP_ENABLE_MODIFY_BITS == XCP_ON
 
 XCP_STATIC
 
-void Xcp_ModifyBits_Res(Xcp_PduType const * const pdu) {
-    uint8_t     shiftValue = Xcp_GetByte(pdu, UINT8(1));
-    uint16_t    andMask    = Xcp_GetWord(pdu, UINT8(2));
-    uint16_t    xorMask    = Xcp_GetWord(pdu, UINT8(4));
-    Xcp_MtaType mappedMta  = { 0 };
-    uint16_t    value      = 0u;
-    uint16_t    clearMask  = 0u;
+void Xcp_ModifyBits_Res(Xcp_PduType const *const pdu) {
+    uint8_t shiftValue = Xcp_GetByte(pdu, UINT8(1));
+    uint16_t andMask = Xcp_GetWord(pdu, UINT8(2));
+    uint16_t xorMask = Xcp_GetWord(pdu, UINT8(4));
+    Xcp_MtaType mappedMta = {0};
+    uint16_t value = 0u;
+    uint16_t clearMask = 0u;
 
     DBG_TRACE(
         "MODIFY-BITS [shiftValue: 0x%02X andMask: 0x%04x ext: xorMask: "
         "0x%04x]\n\r",
         shiftValue, andMask, xorMask
     );
-    if (shiftValue >= (uint8_t)(sizeof(value) * 8u)) {
+    if (shiftValue >= (uint8_t) (sizeof(value) * 8u)) {
         Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
         return;
     }
@@ -2006,22 +2032,20 @@ void Xcp_ModifyBits_Res(Xcp_PduType const * const pdu) {
         Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
         return;
     }
-    XcpUtl_MemCopy(&value, (void const *)mappedMta.address, sizeof(value));
-    clearMask = (uint16_t)((uint32_t)(uint16_t)~andMask << shiftValue);
-    value     = (uint16_t)((value & (uint16_t)~clearMask) ^ (uint16_t)((uint32_t)xorMask << shiftValue));
-    XcpUtl_MemCopy((void *)mappedMta.address, &value, sizeof(value));
+    XcpUtl_MemCopy(&value, (void const *) mappedMta.address, sizeof(value));
+    clearMask = (uint16_t) ((uint32_t) (uint16_t) ~andMask << shiftValue);
+    value = (uint16_t) ((value & (uint16_t) ~clearMask) ^ (uint16_t) ((uint32_t) xorMask << shiftValue));
+    XcpUtl_MemCopy((void *) mappedMta.address, &value, sizeof(value));
 
     Xcp_PositiveResponse();
 }
 
-    #endif /* XCP_ENABLE_MODIFY_BITS */
+#endif /* XCP_ENABLE_MODIFY_BITS */
 
-XCP_STATIC
-
-void Xcp_SetCalPage_Res(Xcp_PduType const * const pdu) {
-    uint8_t mode    = Xcp_GetByte(pdu, UINT8(1));
+XCP_STATIC void Xcp_SetCalPage_Res(Xcp_PduType const *const pdu) {
+    uint8_t mode = Xcp_GetByte(pdu, UINT8(1));
     uint8_t segment = Xcp_GetByte(pdu, UINT8(2));
-    uint8_t page    = Xcp_GetByte(pdu, UINT8(3));
+    uint8_t page = Xcp_GetByte(pdu, UINT8(3));
 
     DBG_TRACE("SET_CAL_PAGE [mode: 0x%02X segment: %u page: %u]\n\r", mode, segment, page);
 
@@ -2035,12 +2059,10 @@ void Xcp_SetCalPage_Res(Xcp_PduType const * const pdu) {
     }
 }
 
-XCP_STATIC
-
-void Xcp_GetCalPage_Res(Xcp_PduType const * const pdu) {
-    uint8_t mode    = Xcp_GetByte(pdu, UINT8(1));
+XCP_STATIC void Xcp_GetCalPage_Res(Xcp_PduType const *const pdu) {
+    uint8_t mode = Xcp_GetByte(pdu, UINT8(1));
     uint8_t segment = Xcp_GetByte(pdu, UINT8(2));
-    uint8_t page    = 0;
+    uint8_t page = 0;
 
     DBG_TRACE("GET_CAL_PAGE [mode: 0x%02X segment: %u]\n\r", mode, segment);
 
@@ -2048,7 +2070,8 @@ void Xcp_GetCalPage_Res(Xcp_PduType const * const pdu) {
     XCP_ASSERT_UNLOCKED(XCP_RESOURCE_CAL_PAG);
 
     if (XcpHw_GetCalPage(segment, mode, &page)) {
-        Xcp_Send8(UINT8(4), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(0), UINT8(0), UINT8(0), page, UINT8(0), UINT8(0), UINT8(0));
+        Xcp_Send8(UINT8(4), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(0), UINT8(0), UINT8(0), page, UINT8(0), UINT8(0),
+                  UINT8(0));
     } else {
         Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
     }
@@ -2058,11 +2081,11 @@ void Xcp_GetCalPage_Res(Xcp_PduType const * const pdu) {
 
 #if XCP_ENABLE_PAG_COMMANDS == XCP_ON
 
-    #if XCP_ENABLE_GET_PAG_PROCESSOR_INFO == XCP_ON
-XCP_STATIC void Xcp_GetPagProcessorInfo_Res(Xcp_PduType const * const pdu) {
+#if XCP_ENABLE_GET_PAG_PROCESSOR_INFO == XCP_ON
+XCP_STATIC void Xcp_GetPagProcessorInfo_Res(Xcp_PduType const *const pdu) {
     XcpHw_PagProcessorInfoType info;
 
-    (void)pdu;
+    (void) pdu;
     DBG_TRACE("GET_PAG_PROCESSOR_INFO\n\r");
 
     XCP_ASSERT_PGM_IDLE();
@@ -2070,20 +2093,21 @@ XCP_STATIC void Xcp_GetPagProcessorInfo_Res(Xcp_PduType const * const pdu) {
 
     if (XcpHw_GetPagProcessorInfo(&info)) {
         Xcp_Send8(
-            UINT8(3), UINT8(XCP_PACKET_IDENTIFIER_RES), info.maxSegment, info.properties, UINT8(0), UINT8(0), UINT8(0), UINT8(0),
+            UINT8(3), UINT8(XCP_PACKET_IDENTIFIER_RES), info.maxSegment, info.properties, UINT8(0), UINT8(0), UINT8(0),
+            UINT8(0),
             UINT8(0)
         );
     } else {
         Xcp_ErrorResponse(UINT8(ERR_GENERIC));
     }
 }
-    #endif
+#endif
 
-    #if XCP_ENABLE_GET_SEGMENT_INFO == XCP_ON
-XCP_STATIC void Xcp_GetSegmentInfo_Res(Xcp_PduType const * const pdu) {
-    uint8_t               mode     = Xcp_GetByte(pdu, UINT8(1));
-    uint8_t               segment  = Xcp_GetByte(pdu, UINT8(2));
-    uint8_t               infoType = Xcp_GetByte(pdu, UINT8(3));
+#if XCP_ENABLE_GET_SEGMENT_INFO == XCP_ON
+XCP_STATIC void Xcp_GetSegmentInfo_Res(Xcp_PduType const *const pdu) {
+    uint8_t mode = Xcp_GetByte(pdu, UINT8(1));
+    uint8_t segment = Xcp_GetByte(pdu, UINT8(2));
+    uint8_t infoType = Xcp_GetByte(pdu, UINT8(3));
     XcpHw_SegmentInfoType info;
 
     DBG_TRACE("GET_SEGMENT_INFO [segment: %u mode: %u infoType: %u]\n\r", segment, mode, infoType);
@@ -2123,7 +2147,8 @@ XCP_STATIC void Xcp_GetSegmentInfo_Res(Xcp_PduType const * const pdu) {
             case 2: /* Mapping Info */
                 /* For now, we return 0 mapping (1:1). In XCP, 0 mapping means no mapping. */
                 Xcp_Send8(
-                    UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(0), UINT8(0), UINT8(0), UINT8(0), UINT8(0), UINT8(0), UINT8(0)
+                    UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(0), UINT8(0), UINT8(0), UINT8(0), UINT8(0),
+                    UINT8(0), UINT8(0)
                 );
                 break;
             default:
@@ -2134,12 +2159,12 @@ XCP_STATIC void Xcp_GetSegmentInfo_Res(Xcp_PduType const * const pdu) {
         Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
     }
 }
-    #endif
+#endif
 
-    #if XCP_ENABLE_GET_PAGE_INFO == XCP_ON
-XCP_STATIC void Xcp_GetPageInfo_Res(Xcp_PduType const * const pdu) {
-    uint8_t            segment = Xcp_GetByte(pdu, UINT8(2));
-    uint8_t            page    = Xcp_GetByte(pdu, UINT8(3));
+#if XCP_ENABLE_GET_PAGE_INFO == XCP_ON
+XCP_STATIC void Xcp_GetPageInfo_Res(Xcp_PduType const *const pdu) {
+    uint8_t segment = Xcp_GetByte(pdu, UINT8(2));
+    uint8_t page = Xcp_GetByte(pdu, UINT8(3));
     XcpHw_PageInfoType info;
 
     DBG_TRACE("GET_PAGE_INFO [segment: %u page: %u]\n\r", segment, page);
@@ -2149,18 +2174,19 @@ XCP_STATIC void Xcp_GetPageInfo_Res(Xcp_PduType const * const pdu) {
 
     if (XcpHw_GetPageInfo(segment, page, &info)) {
         Xcp_Send8(
-            UINT8(3), UINT8(XCP_PACKET_IDENTIFIER_RES), info.properties, info.initSegment, UINT8(0), UINT8(0), UINT8(0), UINT8(0),
+            UINT8(3), UINT8(XCP_PACKET_IDENTIFIER_RES), info.properties, info.initSegment, UINT8(0), UINT8(0), UINT8(0),
+            UINT8(0),
             UINT8(0)
         );
     } else {
         Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
     }
 }
-    #endif
+#endif
 
-    #if XCP_ENABLE_SET_SEGMENT_MODE == XCP_ON
-XCP_STATIC void Xcp_SetSegmentMode_Res(Xcp_PduType const * const pdu) {
-    uint8_t mode    = Xcp_GetByte(pdu, UINT8(1));
+#if XCP_ENABLE_SET_SEGMENT_MODE == XCP_ON
+XCP_STATIC void Xcp_SetSegmentMode_Res(Xcp_PduType const *const pdu) {
+    uint8_t mode = Xcp_GetByte(pdu, UINT8(1));
     uint8_t segment = Xcp_GetByte(pdu, UINT8(2));
 
     DBG_TRACE("SET_SEGMENT_MODE [mode: 0x%02X segment: %u]\n\r", mode, segment);
@@ -2174,12 +2200,12 @@ XCP_STATIC void Xcp_SetSegmentMode_Res(Xcp_PduType const * const pdu) {
         Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
     }
 }
-    #endif
+#endif
 
-    #if XCP_ENABLE_GET_SEGMENT_MODE == XCP_ON
-XCP_STATIC void Xcp_GetSegmentMode_Res(Xcp_PduType const * const pdu) {
+#if XCP_ENABLE_GET_SEGMENT_MODE == XCP_ON
+XCP_STATIC void Xcp_GetSegmentMode_Res(Xcp_PduType const *const pdu) {
     uint8_t segment = Xcp_GetByte(pdu, UINT8(2));
-    uint8_t mode    = 0;
+    uint8_t mode = 0;
 
     DBG_TRACE("GET_SEGMENT_MODE [segment: %u]\n\r", segment);
 
@@ -2187,19 +2213,20 @@ XCP_STATIC void Xcp_GetSegmentMode_Res(Xcp_PduType const * const pdu) {
     XCP_ASSERT_UNLOCKED(XCP_RESOURCE_CAL_PAG);
 
     if (XcpHw_GetSegmentMode(segment, &mode)) {
-        Xcp_Send8(UINT8(3), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(0), mode, UINT8(0), UINT8(0), UINT8(0), UINT8(0), UINT8(0));
+        Xcp_Send8(UINT8(3), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(0), mode, UINT8(0), UINT8(0), UINT8(0), UINT8(0),
+                  UINT8(0));
     } else {
         Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
     }
 }
-    #endif
+#endif
 
-    #if XCP_ENABLE_COPY_CAL_PAGE == XCP_ON
-XCP_STATIC void Xcp_CopyCalPage_Res(Xcp_PduType const * const pdu) {
+#if XCP_ENABLE_COPY_CAL_PAGE == XCP_ON
+XCP_STATIC void Xcp_CopyCalPage_Res(Xcp_PduType const *const pdu) {
     uint8_t srcSegment = Xcp_GetByte(pdu, UINT8(1));
-    uint8_t srcPage    = Xcp_GetByte(pdu, UINT8(2));
+    uint8_t srcPage = Xcp_GetByte(pdu, UINT8(2));
     uint8_t dstSegment = Xcp_GetByte(pdu, UINT8(3));
-    uint8_t dstPage    = Xcp_GetByte(pdu, UINT8(4));
+    uint8_t dstPage = Xcp_GetByte(pdu, UINT8(4));
 
     DBG_TRACE("COPY_CAL_PAGE [src: %u/%u dst: %u/%u]\n\r", srcSegment, srcPage, dstSegment, dstPage);
 
@@ -2212,7 +2239,7 @@ XCP_STATIC void Xcp_CopyCalPage_Res(Xcp_PduType const * const pdu) {
         Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
     }
 }
-    #endif
+#endif
 
 #endif /* XCP_ENABLE_PAG_COMMANDS */
 
@@ -2223,12 +2250,10 @@ XCP_STATIC void Xcp_CopyCalPage_Res(Xcp_PduType const * const pdu) {
 */
 #if XCP_ENABLE_DAQ_COMMANDS == XCP_ON
 
-XCP_STATIC
+XCP_STATIC void Xcp_ClearDaqList_Res(Xcp_PduType const *const pdu) {
+    XcpDaq_ListIntegerType daqListNumber = (XcpDaq_ListIntegerType) 0;
 
-void Xcp_ClearDaqList_Res(Xcp_PduType const * const pdu) {
-    XcpDaq_ListIntegerType daqListNumber = (XcpDaq_ListIntegerType)0;
-
-    daqListNumber = (XcpDaq_ListIntegerType)Xcp_GetWord(pdu, UINT8(2));
+    daqListNumber = (XcpDaq_ListIntegerType) Xcp_GetWord(pdu, UINT8(2));
 
     DBG_TRACE("CLEAR_DAQ_LIST [daq: %u] \n\r", daqListNumber);
 
@@ -2237,18 +2262,16 @@ void Xcp_ClearDaqList_Res(Xcp_PduType const * const pdu) {
     Xcp_PositiveResponse();
 }
 
-XCP_STATIC
-
-void Xcp_SetDaqPtr_Res(Xcp_PduType const * const pdu) {
-    XcpDaq_ListIntegerType     daqList  = (XcpDaq_ListIntegerType)0;
-    XcpDaq_ODTIntegerType      odt      = (XcpDaq_ODTIntegerType)0;
-    XcpDaq_ODTEntryIntegerType odtEntry = (XcpDaq_ODTEntryIntegerType)0;
+XCP_STATIC void Xcp_SetDaqPtr_Res(Xcp_PduType const *const pdu) {
+    XcpDaq_ListIntegerType daqList = (XcpDaq_ListIntegerType) 0;
+    XcpDaq_ODTIntegerType odt = (XcpDaq_ODTIntegerType) 0;
+    XcpDaq_ODTEntryIntegerType odtEntry = (XcpDaq_ODTEntryIntegerType) 0;
 
     XCP_ASSERT_DAQ_STOPPED();
     XCP_ASSERT_PGM_IDLE();
     XCP_ASSERT_UNLOCKED(XCP_RESOURCE_DAQ);
-    daqList  = (XcpDaq_ListIntegerType)Xcp_GetWord(pdu, UINT8(2));
-    odt      = Xcp_GetByte(pdu, UINT8(4));
+    daqList = (XcpDaq_ListIntegerType) Xcp_GetWord(pdu, UINT8(2));
+    odt = Xcp_GetByte(pdu, UINT8(4));
     odtEntry = Xcp_GetByte(pdu, UINT8(5));
 
     /* TODO: Check for Predef. lists only */
@@ -2270,13 +2293,13 @@ void Xcp_SetDaqPtr_Res(Xcp_PduType const * const pdu) {
     Xcp_PositiveResponse();
 }
 
-    #if XCP_ENABLE_READ_DAQ == XCP_ON
+#if XCP_ENABLE_READ_DAQ == XCP_ON
 XCP_STATIC
 
-void Xcp_ReadDaq_Res(Xcp_PduType const * const pdu) {
-    uint8_t             bitOffset;
-    uint8_t             elemSize;
-    uint8_t             adddrExt;
+void Xcp_ReadDaq_Res(Xcp_PduType const *const pdu) {
+    uint8_t bitOffset;
+    uint8_t elemSize;
+    uint8_t adddrExt;
     Xcp_PointerSizeType address;
 
     XcpDaq_ReadEntry(&bitOffset, &elemSize, &adddrExt, &address);
@@ -2287,46 +2310,45 @@ void Xcp_ReadDaq_Res(Xcp_PduType const * const pdu) {
         XCP_HIBYTE(XCP_HIWORD(address))
     );
 }
-    #endif /* XCP_ENABLE_READ_DAQ */
+#endif /* XCP_ENABLE_READ_DAQ */
 
-XCP_STATIC
-
-void Xcp_WriteDaq_Res(Xcp_PduType const * const pdu) {
-    const uint8_t  bitOffset = Xcp_GetByte(pdu, UINT8(1));
-    const uint8_t  elemSize  = Xcp_GetByte(pdu, UINT8(2));
-    const uint8_t  adddrExt  = Xcp_GetByte(pdu, UINT8(3));
-    const uint32_t address   = Xcp_GetDWord(pdu, UINT8(4));
+XCP_STATIC void Xcp_WriteDaq_Res(Xcp_PduType const *const pdu) {
+    const uint8_t bitOffset = Xcp_GetByte(pdu, UINT8(1));
+    const uint8_t elemSize = Xcp_GetByte(pdu, UINT8(2));
+    const uint8_t adddrExt = Xcp_GetByte(pdu, UINT8(3));
+    const uint32_t address = Xcp_GetDWord(pdu, UINT8(4));
 
     DBG_TRACE(
-        "WRITE_DAQ: [address: 0x%" PRIxPTR " ext: 0x%02x size: %u bitOffset: %u]\n\r", (uintptr_t)address, adddrExt, elemSize,
+        "WRITE_DAQ: [address: 0x%" PRIxPTR " ext: 0x%02x size: %u bitOffset: %u]\n\r", (uintptr_t)address, adddrExt,
+        elemSize,
         bitOffset
     );
 
     XCP_ASSERT_DAQ_STOPPED();
     XCP_ASSERT_PGM_IDLE();
     XCP_ASSERT_UNLOCKED(XCP_RESOURCE_DAQ);
-    #if XCP_DAQ_ENABLE_PREDEFINED_LISTS == XCP_ON
+#if XCP_DAQ_ENABLE_PREDEFINED_LISTS == XCP_ON
     /* WRITE_DAQ is only possible for elements in configurable DAQ lists. */
     if (Xcp_State.daqPointer.daqList < XcpDaq_PredefinedListCount) {
         Xcp_SendResult(ERR_WRITE_PROTECTED);
         return;
     }
-    #endif /* XCP_DAQ_ENABLE_PREDEFINED_LISTS */
+#endif /* XCP_DAQ_ENABLE_PREDEFINED_LISTS */
     XcpDaq_WriteEntry(bitOffset, elemSize, adddrExt, address);
     Xcp_PositiveResponse();
 }
 
-    #if XCP_ENABLE_WRITE_DAQ_MULTIPLE == XCP_ON
+#if XCP_ENABLE_WRITE_DAQ_MULTIPLE == XCP_ON
 XCP_STATIC
 
-void Xcp_WriteDaqMultiple_Res(Xcp_PduType const * const pdu) {
-    uint8_t  numElements = Xcp_GetByte(pdu, UINT8(1));
-    uint8_t  bitOffset   = UINT8(0);
-    uint8_t  elemSize    = UINT8(0);
-    uint8_t  adddrExt    = UINT8(0);
-    uint32_t address     = UINT32(0);
-    uint8_t  daq_offset  = UINT8(0);
-    uint8_t  idx         = UINT8(0);
+void Xcp_WriteDaqMultiple_Res(Xcp_PduType const *const pdu) {
+    uint8_t numElements = Xcp_GetByte(pdu, UINT8(1));
+    uint8_t bitOffset = UINT8(0);
+    uint8_t elemSize = UINT8(0);
+    uint8_t adddrExt = UINT8(0);
+    uint32_t address = UINT32(0);
+    uint8_t daq_offset = UINT8(0);
+    uint8_t idx = UINT8(0);
 
     if (((numElements * UINT8(8)) + UINT8(2)) > XCP_MAX_CTO) {
         // To many ODT entries to fit into one XCP frame.
@@ -2337,14 +2359,14 @@ void Xcp_WriteDaqMultiple_Res(Xcp_PduType const * const pdu) {
     XCP_ASSERT_DAQ_STOPPED();
     XCP_ASSERT_PGM_IDLE();
     XCP_ASSERT_UNLOCKED(XCP_RESOURCE_DAQ);
-        #if XCP_DAQ_ENABLE_PREDEFINED_LISTS == XCP_ON
-    /* WRITE_DAQ is only possible for elements in configurable DAQ lists. */
-    if (Xcp_State.daqPointer.daqList < XcpDaq_PredefinedListCount) {
+#if XCP_DAQ_ENABLE_PREDEFINED_LISTS == XCP_ON
+/* WRITE_DAQ is only possible for elements in configurable DAQ lists. */
+if (Xcp_State.daqPointer.daqList<XcpDaq_PredefinedListCount) {
         Xcp_SendResult(ERR_WRITE_PROTECTED);
         return;
     }
-        #endif /* XCP_DAQ_ENABLE_PREDEFINED_LISTS */
-    for (idx = UINT8(0); idx < numElements; ++idx) {
+#endif /* XCP_DAQ_ENABLE_PREDEFINED_LISTS */
+for (idx = UINT8(0); idx<numElements;++idx) {
         daq_offset = (idx * UINT8(8)) + UINT8(2);
         bitOffset  = Xcp_GetByte(pdu, daq_offset + UINT8(0));
         elemSize   = Xcp_GetByte(pdu, daq_offset + UINT8(1));
@@ -2352,18 +2374,17 @@ void Xcp_WriteDaqMultiple_Res(Xcp_PduType const * const pdu) {
         adddrExt   = Xcp_GetByte(pdu, daq_offset + UINT8(6));
         XcpDaq_WriteEntry(bitOffset, elemSize, adddrExt, address);
     }
-    Xcp_PositiveResponse();
+Xcp_PositiveResponse();
 }
-    #endif /* XCP_ENABLE_WRITE_DAQ_MULTIPLE */
+#endif /* XCP_ENABLE_WRITE_DAQ_MULTIPLE */
 
-XCP_STATIC
-
-void Xcp_SetDaqListMode_Res(Xcp_PduType const * const pdu) {
-    const uint8_t                mode               = Xcp_GetByte(pdu, UINT8(1));
-    const XcpDaq_ListIntegerType daqListNumber      = (XcpDaq_ListIntegerType)Xcp_GetWord(pdu, UINT8(2));
-    const uint16_t               eventChannelNumber = Xcp_GetWord(pdu, UINT8(4));
-    const uint8_t                prescaler          = Xcp_GetByte(pdu, UINT8(6));
-    const uint8_t                priority           = Xcp_GetByte(pdu, UINT8(7));
+#if XCP_ENABLE_SET_DAQ_LIST_MODE == XCP_ON
+XCP_STATIC void Xcp_SetDaqListMode_Res(Xcp_PduType const *const pdu) {
+    const uint8_t mode = Xcp_GetByte(pdu, UINT8(1));
+    const XcpDaq_ListIntegerType daqListNumber = (XcpDaq_ListIntegerType) Xcp_GetWord(pdu, UINT8(2));
+    const uint16_t eventChannelNumber = Xcp_GetWord(pdu, UINT8(4));
+    const uint8_t prescaler = Xcp_GetByte(pdu, UINT8(6));
+    const uint8_t priority = Xcp_GetByte(pdu, UINT8(7));
 
     DBG_TRACE(
         "SET_DAQ_LIST_MODE [mode: 0x%02x daq: %03u event: %03u prescaler: "
@@ -2380,51 +2401,51 @@ void Xcp_SetDaqListMode_Res(Xcp_PduType const * const pdu) {
         return;
     }
 
-    #if XCP_ENABLE_STIM == XCP_OFF
+#if XCP_ENABLE_STIM == XCP_OFF
     if ((mode & XCP_DAQ_LIST_MODE_DIRECTION) == XCP_DAQ_LIST_MODE_DIRECTION) {
         Xcp_ErrorResponse(UINT8(ERR_CMD_SYNTAX));
         return;
     }
-    #endif /* XCP_ENABLE_STIM */
+#endif /* XCP_ENABLE_STIM */
     /*
     The master is not allowed to set the ALTERNATING flag and the TIMESTAMP flag at
     the same time.
     */
-    #if XCP_DAQ_ALTERNATING_SUPPORTED == XCP_OFF
+#if XCP_DAQ_ALTERNATING_SUPPORTED == XCP_OFF
     if ((mode & XCP_DAQ_LIST_MODE_ALTERNATING) == XCP_DAQ_LIST_MODE_ALTERNATING) {
         Xcp_ErrorResponse(UINT8(ERR_CMD_SYNTAX));
         return;
     }
-    #endif /* XCP_DAQ_ENABLE_ALTERNATING */
-    #if XCP_DAQ_PRIORITIZATION_SUPPORTED == XCP_OFF
-        /* Needs to be 0 */
+#endif /* XCP_DAQ_ENABLE_ALTERNATING */
+#if XCP_DAQ_PRIORITIZATION_SUPPORTED == XCP_OFF
+    /* Needs to be 0 */
 
-        #if 0  // Ignored for now.
+#if 0  // Ignored for now.
     if (priority > UINT8(0)) {
         Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
         return;
     }
-        #endif
+#endif
 
-    #endif /* XCP_DAQ_ENABLE_PRIORITIZATION */
-    #if XCP_DAQ_PRESCALER_SUPPORTED == XCP_OFF
+#endif /* XCP_DAQ_ENABLE_PRIORITIZATION */
+#if XCP_DAQ_PRESCALER_SUPPORTED == XCP_OFF
     /* Needs to be 1 */
     if (prescaler > UINT8(1)) {
         Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
         return;
     }
-    #endif /* XCP_DAQ_ENABLE_PRESCALER */
+#endif /* XCP_DAQ_ENABLE_PRESCALER */
 
     XcpDaq_SetListMode(daqListNumber, mode, eventChannelNumber, prescaler, priority);
 
     Xcp_PositiveResponse();
 }
+#endif /* XCP_ENABLE_SET_DAQ_LIST_MODE */
 
-XCP_STATIC
-
-void Xcp_GetDaqListMode_Res(Xcp_PduType const * const pdu) {
-    XcpDaq_ListStateType        *entry         = XCP_NULL;
-    const XcpDaq_ListIntegerType daqListNumber = (XcpDaq_ListIntegerType)Xcp_GetWord(pdu, UINT8(2));
+#if XCP_ENABLE_GET_DAQ_LIST_MODE == XCP_ON
+XCP_STATIC void Xcp_GetDaqListMode_Res(Xcp_PduType const *const pdu) {
+    XcpDaq_ListStateType *entry = XCP_NULL;
+    const XcpDaq_ListIntegerType daqListNumber = (XcpDaq_ListIntegerType) Xcp_GetWord(pdu, UINT8(2));
 
     DBG_TRACE("GET_DAQ_LIST_MODE\n\r");
     XCP_ASSERT_PGM_IDLE();
@@ -2442,19 +2463,18 @@ void Xcp_GetDaqListMode_Res(Xcp_PduType const * const pdu) {
 
         // XCP_LOBYTE(UINT16(XCP_DAQ_MAX_EVENT_CHANNEL)), XCP_HIBYTE(UINT16(XCP_DAQ_MAX_EVENT_CHANNEL)),
 
-        UINT8(0),  // WORD    Current Event Channel Number
+        UINT8(0), // WORD    Current Event Channel Number
         UINT8(0),
-        UINT8(1),  // BYTE    Current Prescaler
-        UINT8(0)   // BYTE    Current DAQ list Priority
+        UINT8(1), // BYTE    Current Prescaler
+        UINT8(0) // BYTE    Current DAQ list Priority
     );
 }
+#endif /* XCP_ENABLE_GET_DAQ_LIST_MODE */
 
-XCP_STATIC
-
-void Xcp_StartStopDaqList_Res(Xcp_PduType const * const pdu) {
-    const uint8_t                mode          = Xcp_GetByte(pdu, UINT8(1));
-    XcpDaq_ODTIntegerType        firstPid      = (XcpDaq_ODTIntegerType)0;
-    const XcpDaq_ListIntegerType daqListNumber = (XcpDaq_ListIntegerType)Xcp_GetWord(pdu, UINT8(2));
+XCP_STATIC void Xcp_StartStopDaqList_Res(Xcp_PduType const *const pdu) {
+    const uint8_t mode = Xcp_GetByte(pdu, UINT8(1));
+    XcpDaq_ODTIntegerType firstPid = (XcpDaq_ODTIntegerType) 0;
+    const XcpDaq_ListIntegerType daqListNumber = (XcpDaq_ListIntegerType) Xcp_GetWord(pdu, UINT8(2));
 
     DBG_TRACE("START_STOP_DAQ_LIST [mode: 0x%02x daq: %03u]\n\r", mode, daqListNumber);
     XCP_ASSERT_PGM_IDLE();
@@ -2473,12 +2493,13 @@ void Xcp_StartStopDaqList_Res(Xcp_PduType const * const pdu) {
     XcpDaq_StartStopSingleList(daqListNumber, mode);
     XcpDaq_GetFirstPid(daqListNumber, &firstPid);
 
-    Xcp_Send8(UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), firstPid, UINT8(0), UINT8(0), UINT8(0), UINT8(0), UINT8(0), UINT8(0));
+    Xcp_Send8(UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), firstPid, UINT8(0), UINT8(0), UINT8(0), UINT8(0), UINT8(0),
+              UINT8(0));
 }
 
 XCP_STATIC
 
-void Xcp_StartStopSynch_Res(Xcp_PduType const * const pdu) {
+void Xcp_StartStopSynch_Res(Xcp_PduType const *const pdu) {
     const uint8_t mode = Xcp_GetByte(pdu, UINT8(1));
 
     DBG_TRACE("START_STOP_SYNCH [mode: 0x%02x]\n\r", mode);
@@ -2498,13 +2519,13 @@ void Xcp_StartStopSynch_Res(Xcp_PduType const * const pdu) {
     Xcp_PositiveResponse();
 }
 
-    #if XCP_ENABLE_GET_DAQ_PROCESSOR_INFO == XCP_ON
+#if XCP_ENABLE_GET_DAQ_PROCESSOR_INFO == XCP_ON
 
 XCP_STATIC
 
-void Xcp_GetDaqProcessorInfo_Res(Xcp_PduType const * const pdu) {
-    uint8_t                properties = UINT8(0);
-    XcpDaq_ListIntegerType listCount  = (XcpDaq_ListIntegerType)0;
+void Xcp_GetDaqProcessorInfo_Res(Xcp_PduType const *const pdu) {
+    uint8_t properties = UINT8(0);
+    XcpDaq_ListIntegerType listCount = (XcpDaq_ListIntegerType) 0;
 
     DBG_TRACE("GET_DAQ_PROCESSOR_INFO\n\r");
     XCP_ASSERT_PGM_IDLE();
@@ -2516,26 +2537,26 @@ void Xcp_GetDaqProcessorInfo_Res(Xcp_PduType const * const pdu) {
     Xcp_Send8(
         UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), properties, XCP_LOBYTE(listCount), XCP_HIBYTE(listCount),
         XCP_LOBYTE(UINT16(XCP_DAQ_MAX_EVENT_CHANNEL)), XCP_HIBYTE(UINT16(XCP_DAQ_MAX_EVENT_CHANNEL)),
-        #if XCP_DAQ_ENABLE_PREDEFINED_LISTS == XCP_ON
+#if XCP_DAQ_ENABLE_PREDEFINED_LISTS == XCP_ON
         XcpDaq_PredefinedListCount,
-        #else
+#else
         UINT8(0),
-        #endif /* XCP_DAQ_ENABLE_PREDEFINED_LISTS */
+#endif /* XCP_DAQ_ENABLE_PREDEFINED_LISTS */
         UINT8(0)
     );
 }
 
-    #endif /* XCP_ENABLE_GET_DAQ_PROCESSOR_INFO */
+#endif /* XCP_ENABLE_GET_DAQ_PROCESSOR_INFO */
 
-    #if XCP_ENABLE_GET_DAQ_LIST_INFO == XCP_ON
+#if XCP_ENABLE_GET_DAQ_LIST_INFO == XCP_ON
 
 XCP_STATIC
 
-void Xcp_GetDaqListInfo_Res(Xcp_PduType const * const pdu) {
-    const XcpDaq_ListIntegerType daqListNumber = (XcpDaq_ListIntegerType)Xcp_GetWord(pdu, UINT8(2));
-        #if XCP_DAQ_ENABLE_PREDEFINED_LISTS == XCP_ON
+void Xcp_GetDaqListInfo_Res(Xcp_PduType const *const pdu) {
+    const XcpDaq_ListIntegerType daqListNumber = (XcpDaq_ListIntegerType) Xcp_GetWord(pdu, UINT8(2));
+#if XCP_DAQ_ENABLE_PREDEFINED_LISTS == XCP_ON
     XcpDaq_ListConfigurationType const *listConf = XCP_NULL;
-        #endif
+#endif
     /*    XcpDaq_ListStateType * listState = XCP_NULL;*/
     uint8_t properties = UINT8(0x00);
 
@@ -2546,120 +2567,120 @@ void Xcp_GetDaqListInfo_Res(Xcp_PduType const * const pdu) {
     if (daqListNumber >= XcpDaq_GetListCount()) {
         Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
     }
-        #if XCP_DAQ_ENABLE_PREDEFINED_LISTS == XCP_ON
+#if XCP_DAQ_ENABLE_PREDEFINED_LISTS == XCP_ON
     listConf = XcpDaq_GetListConfiguration(daqListNumber);
-        #endif
+#endif
 
-    properties |= DAQ_LIST_PROPERTY_PREDEFINED;  /* Hardcoded for now. */
+    properties |= DAQ_LIST_PROPERTY_PREDEFINED; /* Hardcoded for now. */
     properties |= DAQ_LIST_PROPERTY_EVENT_FIXED; /* "                " */
-    properties |= DAQ_LIST_PROPERTY_DAQ;         /* "                " */
+    properties |= DAQ_LIST_PROPERTY_DAQ; /* "                " */
 
-        #if XCP_DAQ_ENABLE_PACKED_MODE == XCP_ON
+#if XCP_DAQ_ENABLE_PACKED_MODE == XCP_ON
     properties |= DAQ_LIST_PROPERTY_PACKED; /* XCP 1.4: Packed Mode supported */
-        #endif                              /* XCP_DAQ_ENABLE_PACKED_MODE */
+#endif /* XCP_DAQ_ENABLE_PACKED_MODE */
 
-        #if XCP_DAQ_ENABLE_PREDEFINED_LISTS == XCP_ON
+#if XCP_DAQ_ENABLE_PREDEFINED_LISTS == XCP_ON
     Xcp_Send8(
         UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), properties, listConf->numOdts, 0, /* Hardcoded for now. */
-        0,                                                                            /* Hardcoded for now. */
+        0, /* Hardcoded for now. */
         UINT8(0), UINT8(0), UINT8(0)
     );
-        #else
+#else
     Xcp_ErrorResponse(UINT8(ERR_CMD_SYNTAX));
-        #endif /* XCP_DAQ_ENABLE_PREDEFINED_LISTS */
+#endif /* XCP_DAQ_ENABLE_PREDEFINED_LISTS */
 }
 
-    #endif /* XCP_ENABLE_GET_DAQ_LIST_INFO */
+#endif /* XCP_ENABLE_GET_DAQ_LIST_INFO */
 
-    #if XCP_ENABLE_FREE_DAQ == XCP_ON
+#if XCP_ENABLE_FREE_DAQ == XCP_ON
 
 XCP_STATIC
 
-void Xcp_FreeDaq_Res(Xcp_PduType const * const pdu) {
+void Xcp_FreeDaq_Res(Xcp_PduType const *const pdu) {
     DBG_TRACE("FREE_DAQ\n\r");
     XCP_ASSERT_UNLOCKED(XCP_RESOURCE_DAQ);
     XCP_ASSERT_PGM_IDLE();
     Xcp_SendResult(XcpDaq_Free());
 }
 
-    #endif /* XCP_ENABLE_FREE_DAQ */
+#endif /* XCP_ENABLE_FREE_DAQ */
 
-    #if XCP_ENABLE_ALLOC_DAQ == XCP_ON
+#if XCP_ENABLE_ALLOC_DAQ == XCP_ON
 
 XCP_STATIC
 
-void Xcp_AllocDaq_Res(Xcp_PduType const * const pdu) {
-    XcpDaq_ListIntegerType daqCount = (XcpDaq_ListIntegerType)0;
+void Xcp_AllocDaq_Res(Xcp_PduType const *const pdu) {
+    XcpDaq_ListIntegerType daqCount = (XcpDaq_ListIntegerType) 0;
 
     XCP_ASSERT_PGM_IDLE();
     XCP_ASSERT_UNLOCKED(XCP_RESOURCE_DAQ);
-    daqCount = (XcpDaq_ListIntegerType)Xcp_GetWord(pdu, UINT8(2));
+    daqCount = (XcpDaq_ListIntegerType) Xcp_GetWord(pdu, UINT8(2));
     DBG_TRACE("ALLOC_DAQ [count: %u] \n\r", daqCount);
     Xcp_SendResult(XcpDaq_Alloc(daqCount));
 }
 
-    #endif
+#endif
 
-    #if XCP_ENABLE_ALLOC_ODT == XCP_ON
+#if XCP_ENABLE_ALLOC_ODT == XCP_ON
 
 XCP_STATIC
 
-void Xcp_AllocOdt_Res(Xcp_PduType const * const pdu) {
-    XcpDaq_ListIntegerType daqListNumber = (XcpDaq_ListIntegerType)0;
-    XcpDaq_ODTIntegerType  odtCount      = (XcpDaq_ODTIntegerType)0;
+void Xcp_AllocOdt_Res(Xcp_PduType const *const pdu) {
+    XcpDaq_ListIntegerType daqListNumber = (XcpDaq_ListIntegerType) 0;
+    XcpDaq_ODTIntegerType odtCount = (XcpDaq_ODTIntegerType) 0;
 
     XCP_ASSERT_PGM_IDLE();
     XCP_ASSERT_UNLOCKED(XCP_RESOURCE_DAQ);
-    daqListNumber = (XcpDaq_ListIntegerType)Xcp_GetWord(pdu, UINT8(2));
-    odtCount      = Xcp_GetByte(pdu, UINT8(4));
+    daqListNumber = (XcpDaq_ListIntegerType) Xcp_GetWord(pdu, UINT8(2));
+    odtCount = Xcp_GetByte(pdu, UINT8(4));
     DBG_TRACE("ALLOC_ODT [daq: %u count: %u] \n\r", daqListNumber, odtCount);
     Xcp_SendResult(XcpDaq_AllocOdt(daqListNumber, odtCount));
 }
 
-    #endif /* XCP_ENABLE_ALLOC_ODT */
+#endif /* XCP_ENABLE_ALLOC_ODT */
 
-    #if XCP_ENABLE_ALLOC_ODT_ENTRY == XCP_ON
+#if XCP_ENABLE_ALLOC_ODT_ENTRY == XCP_ON
 
 XCP_STATIC
 
-void Xcp_AllocOdtEntry_Res(Xcp_PduType const * const pdu) {
-    XcpDaq_ListIntegerType     daqListNumber   = (XcpDaq_ListIntegerType)0;
-    XcpDaq_ODTIntegerType      odtNumber       = (XcpDaq_ODTIntegerType)0;
-    XcpDaq_ODTEntryIntegerType odtEntriesCount = (XcpDaq_ODTEntryIntegerType)0;
+void Xcp_AllocOdtEntry_Res(Xcp_PduType const *const pdu) {
+    XcpDaq_ListIntegerType daqListNumber = (XcpDaq_ListIntegerType) 0;
+    XcpDaq_ODTIntegerType odtNumber = (XcpDaq_ODTIntegerType) 0;
+    XcpDaq_ODTEntryIntegerType odtEntriesCount = (XcpDaq_ODTEntryIntegerType) 0;
 
     XCP_ASSERT_PGM_IDLE();
     XCP_ASSERT_UNLOCKED(XCP_RESOURCE_DAQ);
-    daqListNumber   = (XcpDaq_ListIntegerType)Xcp_GetWord(pdu, UINT8(2));
-    odtNumber       = Xcp_GetByte(pdu, UINT8(4));
+    daqListNumber = (XcpDaq_ListIntegerType) Xcp_GetWord(pdu, UINT8(2));
+    odtNumber = Xcp_GetByte(pdu, UINT8(4));
     odtEntriesCount = Xcp_GetByte(pdu, UINT8(5));
     DBG_TRACE("ALLOC_ODT_ENTRY: [daq: %u odt: %u count: %u]\n\r", daqListNumber, odtNumber, odtEntriesCount);
     Xcp_SendResult(XcpDaq_AllocOdtEntry(daqListNumber, odtNumber, odtEntriesCount));
 }
 
-    #endif /* XCP_ENABLE_ALLOC_ODT_ENTRY */
+#endif /* XCP_ENABLE_ALLOC_ODT_ENTRY */
 
-    #if XCP_ENABLE_GET_DAQ_CLOCK == XCP_ON
+#if XCP_ENABLE_GET_DAQ_CLOCK == XCP_ON
 
 XCP_STATIC
 
-void Xcp_GetDaqClock_Res(Xcp_PduType const * const pdu) {
+void Xcp_GetDaqClock_Res(Xcp_PduType const *const pdu) {
     uint32_t timestamp = UINT32(0);
 
     XCP_ASSERT_PGM_IDLE();
-        #if XCP_DAQ_CLOCK_ACCESS_ALWAYS_SUPPORTED == XCP_OFF
+#if XCP_DAQ_CLOCK_ACCESS_ALWAYS_SUPPORTED == XCP_OFF
     XCP_ASSERT_UNLOCKED(XCP_RESOURCE_DAQ);
-        #endif /* XCP_DAQ_ENABLE_CLOCK_ACCESS_ALWAYS */
+#endif /* XCP_DAQ_ENABLE_CLOCK_ACCESS_ALWAYS */
 
     timestamp = XcpHw_GetTimerCounter();
     DBG_TRACE("GET_DAQ_CLOCK [timestamp: %u]\n\r", timestamp);
 
-        #if defined(XCP_ENABLE_TIME_CORRELATION) && (XCP_ENABLE_TIME_CORRELATION == XCP_ON)
+#if defined(XCP_ENABLE_TIME_CORRELATION) && (XCP_ENABLE_TIME_CORRELATION == XCP_ON)
     if (XcpTimecorr_GetResponseFmt() >= XCP_TIMECORR_FMT_EXT_1) {
         /* Extended mode: send EV_TIME_SYNC event packet instead of legacy response */
         XcpTimecorr_SendTimeSyncEvent(XCP_TIMECORR_TRIG_HW);
         return;
     }
-        #endif /* XCP_ENABLE_TIME_CORRELATION */
+#endif /* XCP_ENABLE_TIME_CORRELATION */
 
     /* Legacy mode response */
     Xcp_Send8(
@@ -2668,44 +2689,44 @@ void Xcp_GetDaqClock_Res(Xcp_PduType const * const pdu) {
     );
 }
 
-    #endif /* XCP_ENABLE_GET_DAQ_CLOCK */
+#endif /* XCP_ENABLE_GET_DAQ_CLOCK */
 
-    #if defined(XCP_ENABLE_TIME_CORRELATION) && (XCP_ENABLE_TIME_CORRELATION == XCP_ON)
-XCP_STATIC void Xcp_TimeCorrelationProperties_Res(Xcp_PduType const * const pdu) {
+#if defined(XCP_ENABLE_TIME_CORRELATION) && (XCP_ENABLE_TIME_CORRELATION == XCP_ON)
+XCP_STATIC void Xcp_TimeCorrelationProperties_Res(Xcp_PduType const *const pdu) {
     XcpTimecorr_HandleTimeCorrelationProperties(pdu);
 }
-    #endif /* XCP_ENABLE_TIME_CORRELATION */
+#endif /* XCP_ENABLE_TIME_CORRELATION */
 
-    #if XCP_ENABLE_GET_DAQ_RESOLUTION_INFO == XCP_ON
+#if XCP_ENABLE_GET_DAQ_RESOLUTION_INFO == XCP_ON
 
 XCP_STATIC
 
-void Xcp_GetDaqResolutionInfo_Res(Xcp_PduType const * const pdu) {
+void Xcp_GetDaqResolutionInfo_Res(Xcp_PduType const *const pdu) {
     DBG_TRACE("GET_DAQ_RESOLUTION_INFO\n\r");
     XCP_ASSERT_PGM_IDLE();
     XCP_ASSERT_UNLOCKED(XCP_RESOURCE_DAQ);
 
     Xcp_Send8(
         UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(1), /* Granularity for size of ODT entry (DIRECTION = DAQ) */
-        UINT8(XCP_DAQ_MAX_ODT_ENTRY_SIZE),                    /* Maximum size of ODT entry (DIRECTION = DAQ) */
-        UINT8(1),                                             /* Granularity for size of ODT entry (DIRECTION = STIM) */
-        UINT8(XCP_DAQ_MAX_ODT_ENTRY_SIZE),                    /* Maximum size of ODT entry (DIRECTION = STIM) */
-        UINT8(0x34),                                          /* Timestamp unit and size */
-        UINT8(1),                                             /* Timestamp ticks per unit (WORD) */
+        UINT8(XCP_DAQ_MAX_ODT_ENTRY_SIZE), /* Maximum size of ODT entry (DIRECTION = DAQ) */
+        UINT8(1), /* Granularity for size of ODT entry (DIRECTION = STIM) */
+        UINT8(XCP_DAQ_MAX_ODT_ENTRY_SIZE), /* Maximum size of ODT entry (DIRECTION = STIM) */
+        UINT8(0x34), /* Timestamp unit and size */
+        UINT8(1), /* Timestamp ticks per unit (WORD) */
         UINT8(0)
     );
 }
 
-    #endif /* XCP_ENABLE_GET_DAQ_RESOLUTION_INFO */
+#endif /* XCP_ENABLE_GET_DAQ_RESOLUTION_INFO */
 
-    #if XCP_ENABLE_GET_DAQ_EVENT_INFO == XCP_ON
+#if XCP_ENABLE_GET_DAQ_EVENT_INFO == XCP_ON
 
 XCP_STATIC
 
-void Xcp_GetDaqEventInfo_Res(Xcp_PduType const * const pdu) {
-    uint16_t                eventChannel = Xcp_GetWord(pdu, UINT8(2));
-    uint8_t                 nameLen      = UINT8(0);
-    XcpDaq_EventType const *event        = XCP_NULL;
+void Xcp_GetDaqEventInfo_Res(Xcp_PduType const *const pdu) {
+    uint16_t eventChannel = Xcp_GetWord(pdu, UINT8(2));
+    uint8_t nameLen = UINT8(0);
+    XcpDaq_EventType const *event = XCP_NULL;
 
     DBG_TRACE("GET_DAQ_EVENT_INFO [eventChannel: %d]\n\r", eventChannel);
     XCP_ASSERT_UNLOCKED(XCP_RESOURCE_DAQ);
@@ -2724,18 +2745,18 @@ void Xcp_GetDaqEventInfo_Res(Xcp_PduType const * const pdu) {
 
     Xcp_Send8(
         UINT8(7), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(event->properties), /* DAQ_EVENT_PROPERTIES */
-        UINT8(1),               /* maximum number of DAQ lists in this event channel */
-        UINT8(nameLen),         /* EVENT_CHANNEL_NAME_LENGTH in bytes 0 – If not
+        UINT8(1), /* maximum number of DAQ lists in this event channel */
+        UINT8(nameLen), /* EVENT_CHANNEL_NAME_LENGTH in bytes 0 – If not
                                                          available */
-        UINT8(event->cycle),    /* EVENT_CHANNEL_TIME_CYCLE 0 – Not cyclic */
+        UINT8(event->cycle), /* EVENT_CHANNEL_TIME_CYCLE 0 – Not cyclic */
         UINT8(event->timeunit), /* EVENT_CHANNEL_TIME_UNIT don’t care if
                                  Event channel time cycle = 0 */
-        UINT8(0),               /* EVENT_CHANNEL_PRIORITY (FF highest) */
+        UINT8(0), /* EVENT_CHANNEL_PRIORITY (FF highest) */
         UINT8(0)
     );
 }
 
-    #endif /* XCP_ENABLE_GET_DAQ_EVENT_INFO */
+#endif /* XCP_ENABLE_GET_DAQ_EVENT_INFO */
 
 #endif /* XCP_ENABLE_DAQ_COMMANDS */
 
@@ -2748,7 +2769,7 @@ void Xcp_GetDaqEventInfo_Res(Xcp_PduType const * const pdu) {
 
 XCP_STATIC
 
-void Xcp_ProgramStart_Res(Xcp_PduType const * const pdu) {
+void Xcp_ProgramStart_Res(Xcp_PduType const *const pdu) {
     DBG_TRACE("PROGRAM_START\n\r");
     XCP_ASSERT_UNLOCKED(XCP_RESOURCE_PGM);
     XCP_ASSERT_DAQ_STOPPED();
@@ -2756,19 +2777,19 @@ void Xcp_ProgramStart_Res(Xcp_PduType const * const pdu) {
 
     Xcp_Send8(
         UINT8(7), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(0), /* Reserved */
-        UINT8(0),                                             /* COMM_MODE_PGM */
-        UINT8(XCP_MAX_CTO),                                   /* MAX_CTO_PGM [BYTES]Maximum CTO size for PGM */
-        UINT8(XCP_MAX_BS_PGM),                                /* MAX_BS_PGM */
-        UINT8(XCP_MIN_ST_PGM),                                /* MIN_ST_PGM */
-        UINT8(0),                                             /* QUEUE_SIZE_PGM */
+        UINT8(0), /* COMM_MODE_PGM */
+        UINT8(XCP_MAX_CTO), /* MAX_CTO_PGM [BYTES]Maximum CTO size for PGM */
+        UINT8(XCP_MAX_BS_PGM), /* MAX_BS_PGM */
+        UINT8(XCP_MIN_ST_PGM), /* MIN_ST_PGM */
+        UINT8(0), /* QUEUE_SIZE_PGM */
         UINT8(0)
     );
 }
 
 XCP_STATIC
 
-void Xcp_ProgramClear_Res(Xcp_PduType const * const pdu) {
-    uint8_t  mode       = Xcp_GetByte(pdu, UINT8(1));
+void Xcp_ProgramClear_Res(Xcp_PduType const *const pdu) {
+    uint8_t mode = Xcp_GetByte(pdu, UINT8(1));
     uint32_t clearRange = Xcp_GetDWord(pdu, UINT8(4));
 
     DBG_TRACE("PROGRAM_CLEAR [mode: %d clearRange: 0x%08x]\n\r", mode, clearRange);
@@ -2779,16 +2800,16 @@ void Xcp_ProgramClear_Res(Xcp_PduType const * const pdu) {
 
 XCP_STATIC
 
-void Xcp_Program_Res(Xcp_PduType const * const pdu) {
-    uint8_t     len = Xcp_GetByte(pdu, UINT8(1));
-    Xcp_MtaType src = { 0 };
+void Xcp_Program_Res(Xcp_PduType const *const pdu) {
+    uint8_t len = Xcp_GetByte(pdu, UINT8(1));
+    Xcp_MtaType src = {0};
 
     DBG_TRACE("PROGRAM [len: %u]\n\r", len);
 
     XCP_ASSERT_PGM_ACTIVE();
     XCP_CHECK_MEMORY_ACCESS(Xcp_State.mta, len, XCP_MEM_ACCESS_WRITE, (bool)XCP_TRUE);
-    src.address = (Xcp_PointerSizeType)pdu->data + 2;
-    src.ext     = UINT8(0);
+    src.address = (Xcp_PointerSizeType) pdu->data + 2;
+    src.ext = UINT8(0);
     //    Xcp_CopyMemory(Xcp_State.mta, src, (uint32_t)len);
 
     XCP_INCREMENT_MTA(len);
@@ -2798,7 +2819,7 @@ void Xcp_Program_Res(Xcp_PduType const * const pdu) {
 
 XCP_STATIC
 
-void Xcp_ProgramReset_Res(Xcp_PduType const * const pdu) {
+void Xcp_ProgramReset_Res(Xcp_PduType const *const pdu) {
     DBG_TRACE("PROGRAM_RESET\n\r");
     XCP_ASSERT_PGM_ACTIVE();
 
@@ -2806,29 +2827,29 @@ void Xcp_ProgramReset_Res(Xcp_PduType const * const pdu) {
     Xcp_PositiveResponse();
 }
 
-    #if XCP_ENABLE_GET_PGM_PROCESSOR_INFO == XCP_ON
+#if XCP_ENABLE_GET_PGM_PROCESSOR_INFO == XCP_ON
 
 XCP_STATIC
 
-void Xcp_GetPgmProcessorInfo_Res(Xcp_PduType const * const pdu) {
+void Xcp_GetPgmProcessorInfo_Res(Xcp_PduType const *const pdu) {
     DBG_TRACE("GET_PGM_PROCESSOR_INFO\n\r");
     /* XCP_ASSERT_UNLOCKED(XCP_RESOURCE_PGM); */
 
     Xcp_Send8(
         UINT8(3), UINT8(XCP_PACKET_IDENTIFIER_RES), XCP_PGM_PROPERIES, /* PGM_PROPERTIES */
-        XCP_MAX_SECTOR_PGM,                                            /* MAX_SECTOR */
+        XCP_MAX_SECTOR_PGM, /* MAX_SECTOR */
         UINT8(0), UINT8(0), UINT8(0), UINT8(0), UINT8(0)
     );
 }
 
-    #endif /* XCP_ENABLE_GET_PGM_PROCESSOR_INFO */
+#endif /* XCP_ENABLE_GET_PGM_PROCESSOR_INFO */
 
-    #if XCP_ENABLE_GET_SECTOR_INFO == XCP_ON
+#if XCP_ENABLE_GET_SECTOR_INFO == XCP_ON
 
 XCP_STATIC
 
-void Xcp_GetSectorInfo_Res(Xcp_PduType const * const pdu) {
-    uint8_t mode         = Xcp_GetByte(pdu, UINT8(1));
+void Xcp_GetSectorInfo_Res(Xcp_PduType const *const pdu) {
+    uint8_t mode = Xcp_GetByte(pdu, UINT8(1));
     uint8_t sectorNumber = Xcp_GetByte(pdu, UINT8(2));
 
     DBG_TRACE("GET_SECTOR_INFO [sectorNumber: %d mode :%d]\n\r", sectorNumber, mode);
@@ -2851,20 +2872,20 @@ void Xcp_GetSectorInfo_Res(Xcp_PduType const * const pdu) {
 
     Xcp_Send8(
         UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(sectorNumber * 2), /* Clear Sequence Number */
-        UINT8((sectorNumber * 2) + 1),                                       /* Program Sequence Number */
-        UINT8(0),                                                            /* Programming method */
-        UINT8(0),                                                            /* SECTOR_INFO - DWORD*/
+        UINT8((sectorNumber * 2) + 1), /* Program Sequence Number */
+        UINT8(0), /* Programming method */
+        UINT8(0), /* SECTOR_INFO - DWORD*/
         UINT8(0), UINT8(0), UINT8(0)
     );
 }
 
-    #endif /* XCP_ENABLE_GET_SECTOR_INFO */
+#endif /* XCP_ENABLE_GET_SECTOR_INFO */
 
-    #if XCP_ENABLE_PROGRAM_PREPARE == XCP_ON
+#if XCP_ENABLE_PROGRAM_PREPARE == XCP_ON
 
 XCP_STATIC
 
-void Xcp_ProgramPrepare_Res(Xcp_PduType const * const pdu) {
+void Xcp_ProgramPrepare_Res(Xcp_PduType const *const pdu) {
     uint16_t codeSize = Xcp_GetWord(pdu, UINT8(2));
 
     DBG_TRACE("PROGRAM_PREPARE [codeSize: %d]\n\r", codeSize);
@@ -2873,16 +2894,16 @@ void Xcp_ProgramPrepare_Res(Xcp_PduType const * const pdu) {
     Xcp_PositiveResponse();
 }
 
-    #endif /* XCP_ENABLE_PROGRAM_PREPARE */
+#endif /* XCP_ENABLE_PROGRAM_PREPARE */
 
-    #if XCP_ENABLE_PROGRAM_FORMAT == XCP_ON
+#if XCP_ENABLE_PROGRAM_FORMAT == XCP_ON
 XCP_STATIC
 
-void Xcp_ProgramFormat_Res(Xcp_PduType const * const pdu) {
+void Xcp_ProgramFormat_Res(Xcp_PduType const *const pdu) {
     uint8_t compressionMethod = Xcp_GetByte(pdu, UINT8(1));
-    uint8_t encryptionMethod  = Xcp_GetByte(pdu, UINT8(2));
+    uint8_t encryptionMethod = Xcp_GetByte(pdu, UINT8(2));
     uint8_t programmingMethod = Xcp_GetByte(pdu, UINT8(3));
-    uint8_t accessMethod      = Xcp_GetByte(pdu, UINT8(4));
+    uint8_t accessMethod = Xcp_GetByte(pdu, UINT8(4));
 
     DBG_TRACE(
         "PROGRAM_FORMAT [compression: %d encryption: %d programming: %d "
@@ -2893,40 +2914,40 @@ void Xcp_ProgramFormat_Res(Xcp_PduType const * const pdu) {
 
     Xcp_PositiveResponse();
 }
-    #endif /* XCP_ENABLE_PROGRAM_FORMAT */
+#endif /* XCP_ENABLE_PROGRAM_FORMAT */
 
-    #if XCP_ENABLE_PROGRAM_NEXT == XCP_ON
+#if XCP_ENABLE_PROGRAM_NEXT == XCP_ON
 XCP_STATIC
 
-void Xcp_ProgramNext_Res(Xcp_PduType const * const pdu) {
+void Xcp_ProgramNext_Res(Xcp_PduType const *const pdu) {
     DBG_TRACE("PROGRAM_NEXT\n\r");
     XCP_ASSERT_PGM_ACTIVE();
 
     Xcp_PositiveResponse();
 }
-    #endif /* XCP_ENABLE_PROGRAM_NEXT */
+#endif /* XCP_ENABLE_PROGRAM_NEXT */
 
-    #if XCP_ENABLE_PROGRAM_MAX == XCP_ON
+#if XCP_ENABLE_PROGRAM_MAX == XCP_ON
 XCP_STATIC
 
-void Xcp_ProgramMax_Res(Xcp_PduType const * const pdu) {
+void Xcp_ProgramMax_Res(Xcp_PduType const *const pdu) {
     DBG_TRACE("PROGRAM_MAX\n\r");
     XCP_ASSERT_PGM_ACTIVE();
 
     Xcp_PositiveResponse();
 }
-    #endif /* XCP_ENABLE_PROGRAM_MAX */
+#endif /* XCP_ENABLE_PROGRAM_MAX */
 
-    #if XCP_ENABLE_PROGRAM_VERIFY == XCP_ON
+#if XCP_ENABLE_PROGRAM_VERIFY == XCP_ON
 XCP_STATIC
 
-void Xcp_ProgramVerify_Res(Xcp_PduType const * const pdu) {
+void Xcp_ProgramVerify_Res(Xcp_PduType const *const pdu) {
     DBG_TRACE("PROGRAM_VERIFY\n\r");
     XCP_ASSERT_PGM_ACTIVE();
 
     Xcp_PositiveResponse();
 }
-    #endif /* XCP_ENABLE_PROGRAM_VERIFY */
+#endif /* XCP_ENABLE_PROGRAM_VERIFY */
 
 #endif /* XCP_ENABLE_PGM_COMMANDS */
 
@@ -2971,22 +2992,22 @@ bool Xcp_MapMemory(Xcp_MtaType *dst, Xcp_MtaType const *src) {
 #if XCP_REPLACE_STD_COPY_MEMORY == XCP_OFF
 
 void Xcp_CopyMemory(Xcp_MtaType dst, Xcp_MtaType src, uint32_t len) {
-    Xcp_MtaType tmpD = { 0 };
-    Xcp_MtaType tmpS = { 0 };
+    Xcp_MtaType tmpD = {0};
+    Xcp_MtaType tmpS = {0};
 
     if (!Xcp_MapMemory(&tmpD, &dst) || !Xcp_MapMemory(&tmpS, &src)) {
         return;
     }
-    XcpUtl_MemCopy((void *)tmpD.address, (void const *)tmpS.address, len);
+    XcpUtl_MemCopy((void *) tmpD.address, (void const *) tmpS.address, len);
 }
 
 #endif /* XCP_REPLACE_STD_COPY_MEMORY */
 
-INLINE uint8_t Xcp_GetByte(Xcp_PduType const * const pdu, uint8_t offs) {
+INLINE uint8_t Xcp_GetByte(Xcp_PduType const *const pdu, uint8_t offs) {
     return (*(pdu->data + offs));
 }
 
-INLINE uint16_t Xcp_GetWord(Xcp_PduType const * const pdu, uint8_t offs) {
+INLINE uint16_t Xcp_GetWord(Xcp_PduType const *const pdu, uint8_t offs) {
 #if XCP_BYTE_ORDER == XCP_BYTE_ORDER_INTEL
     return ((*(pdu->data + offs)) & UINT8(0xff)) | (((*(pdu->data + UINT8(1) + offs)) & UINT8(0xff)) << UINT8(8));
 #elif XCP_BYTE_ORDER == XCP_BYTE_ORDER_MOTOROLA
@@ -2994,7 +3015,7 @@ INLINE uint16_t Xcp_GetWord(Xcp_PduType const * const pdu, uint8_t offs) {
 #endif
 }
 
-INLINE uint32_t Xcp_GetDWord(Xcp_PduType const * const pdu, uint8_t offs) {
+INLINE uint32_t Xcp_GetDWord(Xcp_PduType const *const pdu, uint8_t offs) {
     uint16_t h = UINT16(0);
     uint16_t l = UINT16(0);
 
@@ -3005,30 +3026,30 @@ INLINE uint32_t Xcp_GetDWord(Xcp_PduType const * const pdu, uint8_t offs) {
     h = Xcp_GetWord(pdu, offs + 0);
     l = Xcp_GetWord(pdu, offs + 2);
 #endif
-    return (uint32_t)(h * 0x10000) + l;
+    return (uint32_t) (h * 0x10000) + l;
 }
 
 INLINE
 
-void Xcp_SetByte(Xcp_PduType const * const pdu, uint8_t offs, uint8_t value) {
+void Xcp_SetByte(Xcp_PduType const *const pdu, uint8_t offs, uint8_t value) {
     (*(pdu->data + offs)) = value;
 }
 
 INLINE
 
-void Xcp_SetWord(Xcp_PduType const * const pdu, uint8_t offs, uint16_t value) {
+void Xcp_SetWord(Xcp_PduType const *const pdu, uint8_t offs, uint16_t value) {
 #if XCP_BYTE_ORDER == XCP_BYTE_ORDER_INTEL
-    (*(pdu->data + offs))            = value & UINT8(0xff);
+    (*(pdu->data + offs)) = value & UINT8(0xff);
     (*(pdu->data + UINT8(1) + offs)) = (value & UINT16(0xff00)) >> UINT8(8);
 #elif XCP_BYTE_ORDER == XCP_BYTE_ORDER_MOTOROLA
-    (*(pdu->data + offs))            = (value & UINT16(0xff00)) >> UINT8(8);
+    (*(pdu->data + offs)) = (value & UINT16(0xff00)) >> UINT8(8);
     (*(pdu->data + UINT8(1) + offs)) = value & UINT8(0xff);
 #endif
 }
 
 INLINE
 
-void Xcp_SetDWord(Xcp_PduType const * const pdu, uint8_t offs, uint32_t value) {
+void Xcp_SetDWord(Xcp_PduType const *const pdu, uint8_t offs, uint32_t value) {
 #if XCP_BYTE_ORDER == XCP_BYTE_ORDER_INTEL
     Xcp_SetWord(pdu, offs + 2, (value & UINT32(0xffff0000)) >> UINT8(16));
     Xcp_SetWord(pdu, offs + 0, value & UINT32(0x0000ffff));
@@ -3073,14 +3094,16 @@ Xcp_StateType *Xcp_GetState(void) {
 XCP_STATIC
 
 void Xcp_PositiveResponse(void) {
-    Xcp_Send8(UINT8(1), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(0), UINT8(0), UINT8(0), UINT8(0), UINT8(0), UINT8(0), UINT8(0));
+    Xcp_Send8(UINT8(1), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(0), UINT8(0), UINT8(0), UINT8(0), UINT8(0), UINT8(0),
+              UINT8(0));
 }
 
 XCP_STATIC
 
 void Xcp_ErrorResponse(uint8_t errorCode) {
     Xcp_Send8(
-        UINT8(2), UINT8(XCP_PACKET_IDENTIFIER_ERR), UINT8(errorCode), UINT8(0), UINT8(0), UINT8(0), UINT8(0), UINT8(0), UINT8(0)
+        UINT8(2), UINT8(XCP_PACKET_IDENTIFIER_ERR), UINT8(errorCode), UINT8(0), UINT8(0), UINT8(0), UINT8(0), UINT8(0),
+        UINT8(0)
     );
 }
 
@@ -3097,18 +3120,18 @@ void Xcp_BusyResponse(void) {
 
 XCP_STATIC
 
-void Xcp_SendSpecialPacket(uint8_t packetType, uint8_t code, uint8_t const * const data, uint8_t dataLength) {
-    uint8_t *dataOut     = Xcp_GetCtoOutPtr();
-    uint8_t  frameLength = UINT8(0);
-    uint8_t  idx         = UINT8(0);
+void Xcp_SendSpecialPacket(uint8_t packetType, uint8_t code, uint8_t const *const data, uint8_t dataLength) {
+    uint8_t *dataOut = Xcp_GetCtoOutPtr();
+    uint8_t frameLength = UINT8(0);
+    uint8_t idx = UINT8(0);
 
     dataLength = XCP_MIN(XCP_MAX_CTO - 2, dataLength); /* Silently truncate. */
 
-    #if XCP_ON_CAN_MAX_DLC_REQUIRED == XCP_ON
+#if XCP_ON_CAN_MAX_DLC_REQUIRED == XCP_ON
     frameLength = XCP_MAX_CTO;
-    #else
+#else
     frameLength = dataLength + 2;
-    #endif /* XCP_ON_CAN_MAX_DLC_REQUIRED */
+#endif /* XCP_ON_CAN_MAX_DLC_REQUIRED */
     Xcp_SetCtoOutLen(UINT16(frameLength));
     dataOut[0] = packetType;
     dataOut[1] = code;
@@ -3124,14 +3147,15 @@ void Xcp_SendSpecialPacket(uint8_t packetType, uint8_t code, uint8_t const * con
 
 #if XCP_ENABLE_EVENT_PACKET_API == XCP_ON
 
-void Xcp_SendEventPacket(uint8_t eventCode, uint8_t const * const eventInfo, uint8_t eventInfoLength) {
+void Xcp_SendEventPacket(uint8_t eventCode, uint8_t const *const eventInfo, uint8_t eventInfoLength) {
     Xcp_SendSpecialPacket(XCP_PACKET_IDENTIFIER_EV, eventCode, eventInfo, eventInfoLength);
 }
 
 #endif /* XCP_ENABLE_EVENT_PACKET_API */
 
 #if XCP_ENABLE_SERVICE_REQUEST_API == XCP_ON
-void Xcp_SendServiceRequestPacket(uint8_t serviceRequestCode, uint8_t const * const serviceRequest, uint8_t serviceRequestLength) {
+void Xcp_SendServiceRequestPacket(uint8_t serviceRequestCode, uint8_t const *const serviceRequest,
+                                  uint8_t serviceRequestLength) {
     Xcp_SendSpecialPacket(XCP_PACKET_IDENTIFIER_SERV, serviceRequestCode, serviceRequest, serviceRequestLength);
 }
 #endif /* XCP_ENABLE_SERVICE_REQUEST_API */
@@ -3154,10 +3178,10 @@ XCP_STATIC Xcp_MemoryMappingResultType Xcp_MapMemory(Xcp_MtaType const *src, Xcp
 XCP_STATIC
 
 void Xcp_Download_Copy(Xcp_PointerSizeType address, uint8_t ext, uint32_t len) {
-    Xcp_MtaType src = { 0 };
+    Xcp_MtaType src = {0};
 
     src.address = address;
-    src.ext     = ext;
+    src.ext = ext;
     Xcp_CopyMemory(Xcp_State.mta, src, len);
     XCP_INCREMENT_MTA(len);
 }
@@ -3165,7 +3189,7 @@ void Xcp_Download_Copy(Xcp_PointerSizeType address, uint8_t ext, uint32_t len) {
 #if XCP_ENABLE_PGM_COMMANDS == XCP_ON
 
 void XcpPgm_SetProcessorState(XcpPgm_ProcessorStateType state) {
-    Xcp_StateType *tmpState = { 0 };
+    Xcp_StateType *tmpState = {0};
 
     tmpState = Xcp_GetState();
     XCP_PGM_ENTER_CRITICAL();
