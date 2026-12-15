@@ -172,9 +172,14 @@ class AppGenerator:
                 or not dest.exists()
                 # or self.state.file_is_modified(dest)
                 or self.state.file_is_modified(spec_path)
+                or self.state.file_is_modified(self.project_config_file)
         )
         if needs_regen:
-            render_xcp_config(dest, self.transport)
+            render_xcp_config(
+                dest,
+                self.transport,
+                optional_commands=self.data_model["optional_commands"],
+            )
             self.logger.info(f"Generated cXCP config header: {dest}")
         self.state.update_hash(dest)
         self.state.update_hash(spec_path)

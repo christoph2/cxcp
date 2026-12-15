@@ -153,6 +153,54 @@ Set the environment variable `CXCP_SRC_PATH` to the root of the cXCP repository 
 
 `pyxcp_appgen` keeps a single source of truth for cXCP options in `xcp_config_defaults.json` at the repository root (names, types, default values, enums, group). On generation, this JSON is rendered into `sketch/xcp_config.h`; edit the JSON instead of the header and re-run the generator.
 
+### Optional XCP services
+
+The top-level `optional_commands` field selects the optional XCP services in
+the generated `xcp_config.h`. Names are case-insensitive and normalized to
+uppercase. When the field is omitted, the generator initializes it from the
+enabled optional-command defaults in `xcp_config_defaults.json`; `save-defaults`
+persists that list in the model.
+
+When the field is present, it is authoritative: every listed service gets its
+`XCP_ENABLE_<SERVICE>` switch set to `XCP_ON`, and every supported but omitted
+service gets `XCP_OFF`, regardless of its previous default. The generator also
+enables the corresponding CAL, PAG, DAQ, or PGM command group when a service
+from that group is selected. Unknown names, duplicates, and non-list values
+are rejected.
+
+Available names, grouped here for readability:
+
+| Group | Service names |
+|---|---|
+| Standard | `BUILD_CHECKSUM`, `GET_COMM_MODE_INFO`, `GET_ID`, `GET_SEED`, `GET_VERSION`, `SET_MTA`, `SET_REQUEST`, `SHORT_UPLOAD`, `UNLOCK`, `UPLOAD`, `USER_CMD` |
+| Calibration | `DOWNLOAD_MAX`, `DOWNLOAD_NEXT`, `MODIFY_BITS`, `SHORT_DOWNLOAD` |
+| Paging | `COPY_CAL_PAGE`, `GET_PAGE_INFO`, `GET_PAG_PROCESSOR_INFO`, `GET_SEGMENT_INFO`, `GET_SEGMENT_MODE`, `SET_SEGMENT_MODE` |
+| DAQ | `ALLOC_DAQ`, `ALLOC_ODT`, `ALLOC_ODT_ENTRY`, `FREE_DAQ`, `GET_DAQ_CLOCK`, `GET_DAQ_EVENT_INFO`, `GET_DAQ_LIST_INFO`, `GET_DAQ_LIST_MODE`, `GET_DAQ_PROCESSOR_INFO`, `GET_DAQ_RESOLUTION_INFO`, `READ_DAQ`, `SET_DAQ_LIST_MODE`, `WRITE_DAQ_MULTIPLE` |
+| Programming | `GET_PGM_PROCESSOR_INFO`, `GET_SECTOR_INFO`, `PROGRAM_FORMAT`, `PROGRAM_MAX`, `PROGRAM_NEXT`, `PROGRAM_PREPARE`, `PROGRAM_VERIFY` |
+
+For example:
+
+```json
+{
+  "optional_commands": [
+    "get_version",
+    "get_id",
+    "download_max",
+    "alloc_daq",
+    "alloc_odt",
+    "alloc_odt_entry"
+  ]
+}
+```
+
+The generator rejects combinations that CXCP cannot support: `GET_SEED` and
+`UNLOCK` must be selected together; master block mode requires `DOWNLOAD_NEXT`;
+DAQ allocation commands require dynamic DAQ lists, with `ALLOC_ODT` requiring
+`ALLOC_DAQ` and `ALLOC_ODT_ENTRY` requiring `ALLOC_ODT`; and
+`WRITE_DAQ_MULTIPLE` requires `XCP_MAX_CTO` of at least 10. DAQ commands are
+also invalid when DAQ lists are disabled and no predefined lists are enabled.
+Other compile-time constraints from `inc/xcp.h` continue to apply.
+
 ## Project structure
 
 ```

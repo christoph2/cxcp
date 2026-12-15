@@ -6,6 +6,11 @@ from typing import Any, Dict, List, Optional, Set, Union
 
 from objutils.elf import ElfParser
 
+from pyxcp_appgen.cxcp_config_defaults import (
+    default_optional_commands,
+    normalize_optional_commands,
+)
+
 # Type definitions for clarity
 TYPES: Dict[str, str] = {
     "uint8": "UBYTE", "int8": "SBYTE", "uint16": "UWORD", "int16": "SWORD",
@@ -120,6 +125,13 @@ def validate_mod_common(mod_common: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 
 def normalize_model(data_model: Dict[str, Any], project_name: str = "xcp_app") -> Dict[str, Any]:
     """Complete the compact model form without removing advanced configuration."""
+    optional_commands = data_model.setdefault("optional_commands", default_optional_commands())
+    if not isinstance(optional_commands, list):
+        raise ValueError("'optional_commands' must be a list of command names.")
+    data_model["optional_commands"] = normalize_optional_commands(
+        optional_commands
+    )
+
     project = data_model.setdefault("project", {})
     if not isinstance(project, dict):
         raise ValueError("'project' configuration must be an object.")
