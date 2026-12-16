@@ -68,6 +68,51 @@ def load_symbol_addresses_from_elf(elf_file: Path, symbol_list: List[str]) -> Di
         raise
 
 
+def _pe_parser_class():
+    try:
+        from objutils.pecoff import PeParser
+    except ImportError as exc:
+        raise RuntimeError("PE symbol support requires objutils.pecoff.PeParser.") from exc
+    return PeParser
+
+
+def load_symbol_addresses_from_pe(pe_file: Path, symbol_list: List[str]) -> Dict[str, int]:
+    """Load PE symbols as RVAs, independent of the executable image base."""
+    try:
+        parser = _pe_parser_class()(str(pe_file))
+    except ImportError as exc:
+        raise RuntimeError("PE symbol support requires objutils.pecoff.PeParser.") from exc
+    try:
+        image_base = parser.image_base()
+        sections = parser.sections
+        result: Dict[str, int] = {}
+        for symbol in parser.symbols:
+            name = symbol.get("name") if isinstance(symbol, dict) else getattr(symbol, "name", None)
+            if name not in symbol_list:
+                continue
+            value = symbol.get("value") if isinstance(symbol, dict) else getattr(symbol, "value", None)
+            section_number = (
+                symbol.get("section_number")
+                if isinstance(symbol, dict)
+                else getattr(symbol, "section_number", None)
+            )
+            if section_number and 0 < section_number <= len(sections):
+                section = sections[section_number - 1]
+                virtual_address = (
+                    section.get("virtual_address")
+                    if isinstance(section, dict)
+                    else getattr(section, "virtual_address", 0)
+                )
+                result[name] = int(value) + int(virtual_address)
+            else:
+                result[name] = int(value) - int(image_base)
+        return result
+    finally:
+        close = getattr(parser, "close", None)
+        if close:
+            close()
+
+
 def validate_events(events: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
     """Validates and completes event configuration."""
     logger = logging.getLogger("rich")

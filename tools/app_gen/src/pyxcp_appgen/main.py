@@ -16,14 +16,19 @@ from rich.prompt import Prompt
 from rich.table import Table
 
 from pyxcp_appgen.arduino import ArduinoManager
+from pyxcp_appgen.pc import (
+    PcManager,
+    assign_measurement_addresses,
+    assign_pe_rva_addresses,
+    normalize_pc_config,
+)
 from pyxcp_appgen.renderer import Renderer
 from pyxcp_appgen.state import ProjectState
 from pyxcp_appgen.cxcp_config_defaults import DEFAULT_SPEC_PATH, render_xcp_config
 from pyxcp_appgen import utils
 
-VALID_TRANSPORTS = ("SXI", "CAN", "ETH")
-
 VALID_TRANSPORTS = ("SXI", "CAN", "ETH", "BTH")
+VALID_TARGETS = ("arduino", "pc")
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATES_DIR = os.path.join(SCRIPT_DIR, "templates")
@@ -53,12 +58,13 @@ class AppGenerator:
         self.cli_fqbn = fqbn
 
         self.state = ProjectState(self.sketch_pth / ".project-state.json")
-        self.arduino_manager = ArduinoManager(self.sketch_pth)
 
         self.data_model = utils.load_config_json(self.project_config_file)
         self.set_defaults()
-        if prepare_files:
+        self.arduino_manager = ArduinoManager(self.sketch_pth) if self.target == "arduino" else None
+        if prepare_files and self.target == "arduino":
             self._ensure_xcp_header()
+        if prepare_files:
             self._ensure_xcp_config()
 
         if select_board and self.data_model.get("target", "arduino").lower() == "arduino":
@@ -107,11 +113,22 @@ class AppGenerator:
     def set_defaults(self) -> None:
         self.sketch_pth.mkdir(parents=True, exist_ok=True)
         self.data_model = utils.normalize_model(self.data_model, self.project_config_file.stem)
+        self.target = str(self.data_model.get("target", "arduino")).lower()
+        if self.target not in VALID_TARGETS:
+            raise ValueError(f"Invalid target {self.target!r}. Choose one of {VALID_TARGETS!r}.")
         project = self.data_model["project"]
         project_name = project["name"]
-        arduino = self.data_model["arduino"]
 
-        self.transport = arduino["transport"].upper()
+        if self.target == "pc":
+            self.pc_config = normalize_pc_config(self.data_model.setdefault("pc", {}))
+            self.data_model["pc"] = self.pc_config
+            self.transport = self.pc_config["transport"]
+            output_dir = self.data_model.get("output_dir", f"generated/{project_name}")
+            self.output_path = self.base_dir / output_dir
+        else:
+            arduino = self.data_model["arduino"]
+            self.transport = arduino["transport"].upper()
+            self.output_path = self.sketch_pth
         if self.transport not in VALID_TRANSPORTS:
             self.logger.error(f"Invalid transport {self.transport!r}. Choose one of  {VALID_TRANSPORTS!r}.")
             raise
@@ -130,7 +147,7 @@ class AppGenerator:
 
         self.a2l_file = self.sketch_pth / f"{project_name}.a2l"
         self.xcp_rec_config_file = self.sketch_pth / "xcp_rec_config.json"
-        self.xcp_config_file = self.sketch_pth / "xcp_config.h"
+        self.xcp_config_file = self.output_path / "xcp_config.h"
 
     def save_defaults(self) -> None:
         """Persist the normalized model so it can be edited as a complete template."""
@@ -179,13 +196,34 @@ class AppGenerator:
                 dest,
                 self.transport,
                 optional_commands=self.data_model["optional_commands"],
+                overrides={"XCP_ENABLE_ADDRESS_MAPPER": True} if self.target == "pc" else None,
             )
             self.logger.info(f"Generated cXCP config header: {dest}")
         self.state.update_hash(dest)
         self.state.update_hash(spec_path)
 
     def generate(self, force: bool = False) -> None:
-        """Generates the Arduino sketch."""
+        """Generates the target-specific application sources."""
+        if self.target == "pc":
+            measurements = self.renderer.get_measurements()
+            self.symbol_addresses = assign_measurement_addresses(measurements, self.pc_config["segments"])
+            pe_symbols = self.pc_config.get("pe_symbols")
+            if pe_symbols:
+                pe_file = self.base_dir / pe_symbols["file"]
+                rvas = utils.load_symbol_addresses_from_pe(pe_file, list(pe_symbols["aliases"].values()))
+                self.symbol_addresses.update(assign_pe_rva_addresses(
+                    measurements,
+                    self.pc_config["segments"],
+                    rvas,
+                    pe_symbols["rva_base"],
+                    pe_symbols["aliases"],
+                    pe_symbols["required"],
+                ))
+            self.renderer.symbol_addresses = self.symbol_addresses
+            self.renderer.render_pc_project(self.output_path, self.pc_config)
+            self.logger.info("PC project successfully generated.")
+            return
+
         if force or self.state.file_is_modified(self.project_config_file):
             self.renderer.render_sketch(self.sketch_ino)
             self.state.update_hash(self.project_config_file)
@@ -195,6 +233,11 @@ class AppGenerator:
 
     def build(self, force: bool = False) -> None:
         """Compiles the project to an ELF file."""
+        if self.target == "pc":
+            self.generate(force=force)
+            PcManager(self.output_path).build()
+            return
+
         user_code = self.sketch_pth / "user_code.ino"
         if not user_code.exists():
             user_code.write_text("// User code goes here\nvoid setup_user() {}\nvoid loop_user() {}\n",
@@ -226,6 +269,13 @@ class AppGenerator:
 
     def create_a2l_artifacts(self, force: bool = False) -> None:
         """Extracts symbols and generates A2L + pyXCP config."""
+        if self.target == "pc":
+            self.renderer.symbol_addresses = self.symbol_addresses
+            self.renderer.render_a2l(self.output_path / self.a2l_file.name)
+            self.renderer.render_xcp_rec_config(self.output_path / self.xcp_rec_config_file.name)
+            self.renderer.render_address_map(self.output_path / "address_map.json")
+            return
+
         if not self.elf_file.exists():
             raise FileNotFoundError("ELF file missing. Please build first.")
 
@@ -249,6 +299,8 @@ class AppGenerator:
 
     def upload(self) -> None:
         """Uploads the sketch to the board."""
+        if self.target == "pc":
+            raise RuntimeError("The PC target cannot be uploaded to an Arduino board.")
         selected = self.state.boards.get("selected")
         if not selected:
             raise RuntimeError("No board or port selected. Upload not possible.")
@@ -257,6 +309,9 @@ class AppGenerator:
         self.logger.info("Upload successful.")
 
     def clean(self) -> None:
+        if self.target == "pc":
+            PcManager(self.output_path).clean()
+            return
         self.arduino_manager.clean()
 
     def load_symbol_addresses(self) -> None:

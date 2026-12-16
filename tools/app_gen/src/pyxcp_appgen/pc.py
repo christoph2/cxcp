@@ -230,10 +230,12 @@ class PcManager:
     def configure(self) -> None:
         self._run(["cmake", "-S", str(self.project_path), "-B", str(self.build_path)])
 
-    def build(self, config: str = "Debug") -> None:
+    def build(self, config: str = "") -> None:
         self.configure()
-        self._run(["cmake", "--build", str(self.build_path), "--config", config])
-        self._run(["cmake", "--install", str(self.build_path), "--config", config])
+        command = ["cmake", "--build", str(self.build_path)]
+        if config:
+            command.extend(["--config", config])
+        self._run(command)
 
     def clean(self) -> None:
         if (self.build_path / "CMakeCache.txt").exists():
