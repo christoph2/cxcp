@@ -244,10 +244,10 @@ def normalize_model(data_model: Dict[str, Any], project_name: str = "xcp_app") -
             group["measurements"] = group["ref_measurements"]
         group.setdefault("measurements", [])
 
-    arduino = data_model.setdefault("arduino", {})
-    if not isinstance(arduino, dict):
-        raise ValueError("'arduino' configuration must be an object.")
-    arduino.setdefault("transport", "SXI")
+    # arduino = data_model.setdefault("arduino", {})
+    # if not isinstance(arduino, dict):
+    #     raise ValueError("'arduino' configuration must be an object.")
+    # arduino.setdefault("transport", "SXI")
     return data_model
 
 

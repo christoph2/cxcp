@@ -164,6 +164,7 @@ def render_xcp_config(
         spec: Optional[Iterable[Dict[str, Any]]] = None,
         overrides: Optional[Dict[str, Any]] = None,
         optional_commands: Optional[Iterable[str]] = None,
+        extras: Optional[Dict[str, Any]] = None,
 ) -> None:
     spec = list(spec) if spec is not None else load_spec()
     selected_commands = normalize_optional_commands(
@@ -200,9 +201,9 @@ def render_xcp_config(
     if "ALLOC_ODT_ENTRY" in selected and "ALLOC_ODT" not in selected:
         raise ValueError("ALLOC_ODT_ENTRY requires ALLOC_ODT.")
     if (
-        _is_on(effective_value("XCP_ENABLE_DAQ_COMMANDS"))
-        and daq_config_type == "XCP_DAQ_CONFIG_TYPE_NONE"
-        and not _is_on(effective_value("XCP_DAQ_ENABLE_PREDEFINED_LISTS"))
+            _is_on(effective_value("XCP_ENABLE_DAQ_COMMANDS"))
+            and daq_config_type == "XCP_DAQ_CONFIG_TYPE_NONE"
+            and not _is_on(effective_value("XCP_DAQ_ENABLE_PREDEFINED_LISTS"))
     ):
         raise ValueError("DAQ commands require predefined lists or a configurable DAQ list type.")
     if "WRITE_DAQ_MULTIPLE" in selected:
@@ -233,7 +234,10 @@ def render_xcp_config(
         lines.append(f"    /*\n    ** {group_name.upper().replace('_', ' ')}\n    */")
         for entry in sorted(group, key=lambda x: x["name"]):
             name = entry["name"]
-            value = overrides.get(name, entry.get("default"))
+            if name in extras:
+                value = extras[name]
+            else:
+                value = overrides.get(name, entry.get("default"))
             c_value = _to_c_value(entry, value)
             if c_value is None:
                 lines.append(f"    #define {name}")

@@ -191,6 +191,19 @@ class AppGenerator:
                 or self.state.file_is_modified(spec_path)
                 or self.state.file_is_modified(self.project_config_file)
         )
+        project = self.data_model.get("project", {})
+        num_events = 0
+        if project:
+            module = project.get("module", {})
+            if module:
+                events = module.get("events")
+                if events:
+                    num_events = len(events)
+        extras = {"XCP_DAQ_MAX_EVENT_CHANNEL": num_events}
+
+        # {"type": "bool", "name": "XCP_DAQ_ENABLE_ALTERNATING", "default": False, "group": "daq"}
+        # {"type": "int", "name": "XCP_DAQ_MAX_EVENT_CHANNEL", "default": "3", "group": "daq"},
+
         if needs_regen:
             render_xcp_config(
                 dest,
@@ -198,6 +211,7 @@ class AppGenerator:
                 optional_commands=self.data_model["optional_commands"],
                 # "XCP_ENABLE_CHECK_MEMORY_ACCESS": True
                 overrides={"XCP_ENABLE_ADDRESS_MAPPER": True} if self.target == "pc" else None,
+                extras=extras,
             )
             self.logger.info(f"Generated cXCP config header: {dest}")
         self.state.update_hash(dest)

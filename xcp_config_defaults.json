@@ -312,7 +312,7 @@
   {
     "type": "int",
     "name": "XCP_DAQ_MAX_EVENT_CHANNEL",
-    "default": "3",
+    "default": "0",
     "group": "daq"
   },
   {
@@ -330,7 +330,7 @@
   {
     "type": "raw",
     "name": "XCP_MAX_SECTOR_PGM",
-    "default": "UINT8(32)",
+    "default": "32",
     "group": "pgm"
   },
   {
@@ -1001,7 +1001,7 @@
   {
     "type": "int",
     "name": "XCP_TIMECORR_DEFAULT_CLUSTER_ID",
-    "default": "0x0001u",
+    "default": "0x0001",
     "group": "time_correlation"
   },
   {
@@ -1025,7 +1025,7 @@
   {
     "type": "int",
     "name": "XCP_TIMECORR_SLV_NATIVE_TS_SIZE",
-    "default": "4u",
+    "default": "4",
     "group": "time_correlation"
   },
   {
@@ -1037,7 +1037,7 @@
   {
     "type": "int",
     "name": "XCP_TIMECORR_SLV_STRATUM",
-    "default": "255u",
+    "default": "255",
     "group": "time_correlation"
   },
   {
