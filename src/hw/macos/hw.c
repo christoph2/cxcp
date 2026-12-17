@@ -182,3 +182,9 @@ uint32_t XcpHw_GetTimerCounterMS(void) {
     uint64_t timestamp = XcpHw_GetElapsedTime(TIMER_PS_1MS);
     return (uint32_t)(timestamp & 0xFFFFFFFFULL);
 }
+
+Xcp_MemoryMappingResultType XcpHw_MemoryMapper(Xcp_MtaType *destination, Xcp_MtaType const *source) {
+    (void)destination;
+    (void)source;
+    return XCP_MEMORY_NOT_MAPPED;
+}

@@ -39,6 +39,55 @@
 
 /*!!! END-INCLUDE-SECTION !!!*/
 
+Xcp_MemoryMappingResultType XcpHw_MemoryMapper(Xcp_MtaType *destination, Xcp_MtaType const *source) {
+    HMODULE                 module_handle = NULL;
+    uint8_t const          *image_base    = XCP_NULL;
+    IMAGE_DOS_HEADER const *dos_header    = XCP_NULL;
+    IMAGE_NT_HEADERS const *nt_headers    = XCP_NULL;
+    uintptr_t               runtime_address;
+    uint32_t                rva;
+
+    if (source->ext != 0U) {
+        return XCP_MEMORY_NOT_MAPPED;
+    }
+
+    rva = (uint32_t)source->address;
+    if (!GetModuleHandleExA(
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            (LPCSTR)(uintptr_t)&XcpHw_MemoryMapper, &module_handle
+        )) {
+        return XCP_MEMORY_NOT_MAPPED;
+    }
+
+    image_base = (uint8_t const *)module_handle;
+    dos_header = (IMAGE_DOS_HEADER const *)image_base;
+    if ((dos_header == XCP_NULL) || (dos_header->e_magic != IMAGE_DOS_SIGNATURE)) {
+        return XCP_MEMORY_NOT_MAPPED;
+    }
+
+    nt_headers = (IMAGE_NT_HEADERS const *)(image_base + dos_header->e_lfanew);
+    if ((nt_headers == XCP_NULL) || (nt_headers->Signature != IMAGE_NT_SIGNATURE)) {
+        return XCP_MEMORY_NOT_MAPPED;
+    }
+
+    runtime_address = (uintptr_t)source->address;
+    if ((runtime_address >= (uintptr_t)image_base) &&
+        (runtime_address < ((uintptr_t)image_base + (uintptr_t)nt_headers->OptionalHeader.SizeOfImage))) {
+        destination->address = source->address;
+        destination->ext     = source->ext;
+        return XCP_MEMORY_MAPPED;
+    }
+
+    if (rva >= (uint32_t)nt_headers->OptionalHeader.SizeOfImage) {
+        return XCP_MEMORY_NOT_MAPPED;
+    }
+
+    destination->address = (Xcp_PointerSizeType)(image_base + rva);
+    destination->ext     = source->ext;
+
+    return XCP_MEMORY_MAPPED;
+}
+
 /*
 **  Local Types.
 */

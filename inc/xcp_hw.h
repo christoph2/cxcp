@@ -41,9 +41,10 @@ extern "C" {
     /*
     **  Global Functions.
     */
-    void XcpHw_ParseCommandLineOptions(int argc, char **argv, Xcp_OptionsType *options);
-    void XcpHw_ErrorMsg(char * const function, int errorCode);
-    void XcpHw_Sleep(uint64_t usec);
+    void                        XcpHw_ParseCommandLineOptions(int argc, char **argv, Xcp_OptionsType *options);
+    void                        XcpHw_ErrorMsg(char                        *const function, int errorCode);
+    void                        XcpHw_Sleep(uint64_t usec);
+    Xcp_MemoryMappingResultType XcpHw_MemoryMapper(Xcp_MtaType *destination, Xcp_MtaType const *source);
 
     /*
     **  Calibration/Paging Services (PAG).

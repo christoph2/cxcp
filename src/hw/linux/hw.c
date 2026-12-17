@@ -29,6 +29,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <link.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
@@ -42,6 +43,99 @@
 #include "xcp_hw.h"
 
 /*!!! END-INCLUDE-SECTION !!!*/
+
+typedef struct {
+    uintptr_t image_base;
+    uintptr_t min_vaddr;
+    uintptr_t max_vaddr;
+    uint8_t   found;
+} XcpHw_ElfImageInfoType;
+
+static int XcpHw_CollectMainElfInfo(struct dl_phdr_info *info, size_t size, void *data) {
+    XcpHw_ElfImageInfoType *image_info       = (XcpHw_ElfImageInfoType *)data;
+    uintptr_t               min_vaddr        = UINTPTR_MAX;
+    uintptr_t               max_vaddr        = 0U;
+    int                     has_load_segment = 0;
+    uint16_t                segment_idx;
+
+    (void)size;
+
+    if ((info->dlpi_name != XCP_NULL) && (info->dlpi_name[0] != '\0')) {
+        return 0;
+    }
+
+    for (segment_idx = 0U; segment_idx < (uint16_t)info->dlpi_phnum; ++segment_idx) {
+        ElfW(Phdr) const *program_header = &info->dlpi_phdr[segment_idx];
+
+        if (program_header->p_type != PT_LOAD) {
+            continue;
+        }
+
+        if ((uintptr_t)program_header->p_vaddr < min_vaddr) {
+            min_vaddr = (uintptr_t)program_header->p_vaddr;
+        }
+
+        if (((uintptr_t)program_header->p_vaddr + (uintptr_t)program_header->p_memsz) > max_vaddr) {
+            max_vaddr = (uintptr_t)program_header->p_vaddr + (uintptr_t)program_header->p_memsz;
+        }
+
+        has_load_segment = 1;
+    }
+
+    if (has_load_segment == 0) {
+        return 0;
+    }
+
+    image_info->image_base = (uintptr_t)info->dlpi_addr;
+    image_info->min_vaddr  = min_vaddr;
+    image_info->max_vaddr  = max_vaddr;
+    image_info->found      = 1U;
+
+    return 1;
+}
+
+Xcp_MemoryMappingResultType XcpHw_MemoryMapper(Xcp_MtaType *destination, Xcp_MtaType const *source) {
+    XcpHw_ElfImageInfoType image_info = { 0U, 0U, 0U, 0U };
+    uintptr_t              runtime_start;
+    uintptr_t              runtime_end;
+    uintptr_t              symbol_address;
+
+    if (source->ext != 0U) {
+        return XCP_MEMORY_NOT_MAPPED;
+    }
+
+    (void)dl_iterate_phdr(XcpHw_CollectMainElfInfo, &image_info);
+    if (image_info.found == 0U) {
+        return XCP_MEMORY_NOT_MAPPED;
+    }
+
+    if ((image_info.image_base > (UINTPTR_MAX - image_info.min_vaddr)) ||
+        (image_info.image_base > (UINTPTR_MAX - image_info.max_vaddr))) {
+        return XCP_MEMORY_NOT_MAPPED;
+    }
+
+    runtime_start = image_info.image_base + image_info.min_vaddr;
+    runtime_end   = image_info.image_base + image_info.max_vaddr;
+    if ((source->address >= runtime_start) && (source->address < runtime_end)) {
+        destination->address = source->address;
+        destination->ext     = source->ext;
+        return XCP_MEMORY_MAPPED;
+    }
+
+    symbol_address = (uintptr_t)source->address;
+    if ((symbol_address < image_info.min_vaddr) || (symbol_address >= image_info.max_vaddr)) {
+        return XCP_MEMORY_NOT_MAPPED;
+    }
+
+    if (symbol_address > (UINTPTR_MAX - image_info.image_base)) {
+        return XCP_MEMORY_NOT_MAPPED;
+    }
+
+    destination->address = (Xcp_PointerSizeType)(image_info.image_base + symbol_address);
+    destination->ext     = source->ext;
+
+    return XCP_MEMORY_MAPPED;
+}
 
 /*
 **  Local Types.

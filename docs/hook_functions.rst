@@ -21,7 +21,9 @@ before the core accesses them. Implement:
 
 ``src`` is the requested memory-transfer address and ``dst`` receives the
 mapped address. Return the mapping result expected by the XCP types in
-``xcp.h``. The simulator forwards this to its flash-emulation mapper.
+``xcp.h``. A PC application typically tries the flash-emulation mapper first
+and then delegates platform-specific executable-address mapping to
+``XcpHw_MemoryMapper``.
 
 Memory-access policy
 --------------------
