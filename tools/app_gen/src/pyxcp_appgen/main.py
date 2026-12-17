@@ -196,6 +196,7 @@ class AppGenerator:
                 dest,
                 self.transport,
                 optional_commands=self.data_model["optional_commands"],
+                # "XCP_ENABLE_CHECK_MEMORY_ACCESS": True
                 overrides={"XCP_ENABLE_ADDRESS_MAPPER": True} if self.target == "pc" else None,
             )
             self.logger.info(f"Generated cXCP config header: {dest}")
