@@ -59,6 +59,7 @@ static Xcp_MemoryMappingResultType ECUSim_PeCoffMemoryMapper(Xcp_MtaType *destin
     uint8_t const          *image_base = XCP_NULL;
     IMAGE_DOS_HEADER const *dos_header = XCP_NULL;
     IMAGE_NT_HEADERS const *nt_headers = XCP_NULL;
+    uintptr_t               runtime_address;
     uint32_t                rva;
 
     if (source->ext != 0U) {
@@ -83,6 +84,15 @@ static Xcp_MemoryMappingResultType ECUSim_PeCoffMemoryMapper(Xcp_MtaType *destin
     nt_headers = reinterpret_cast<IMAGE_NT_HEADERS const *>(image_base + dos_header->e_lfanew);
     if ((nt_headers == XCP_NULL) || (nt_headers->Signature != IMAGE_NT_SIGNATURE)) {
         return XCP_MEMORY_NOT_MAPPED;
+    }
+
+    runtime_address = static_cast<uintptr_t>(source->address);
+    if ((runtime_address >= reinterpret_cast<uintptr_t>(image_base)) &&
+		(runtime_address < (reinterpret_cast<uintptr_t>(image_base) +
+			static_cast<uintptr_t>(nt_headers->OptionalHeader.SizeOfImage)))) {
+		destination->address = source->address;
+		destination->ext = source->ext;
+		return XCP_MEMORY_MAPPED;
     }
 
     if (rva >= static_cast<uint32_t>(nt_headers->OptionalHeader.SizeOfImage)) {
@@ -148,6 +158,8 @@ static int ECUSim_CollectMainElfInfo(struct dl_phdr_info *info, size_t size, voi
 static Xcp_MemoryMappingResultType ECUSim_ElfMemoryMapper(Xcp_MtaType *destination,
                                                            Xcp_MtaType const *source) {
     ECUSim_ElfImageInfoType image_info = { 0U, 0U, 0U, 0U };
+    uintptr_t               runtime_start;
+    uintptr_t               runtime_end;
     uintptr_t               symbol_address;
 
     if (source->ext != 0U) {
@@ -157,6 +169,19 @@ static Xcp_MemoryMappingResultType ECUSim_ElfMemoryMapper(Xcp_MtaType *destinati
     (void)dl_iterate_phdr(ECUSim_CollectMainElfInfo, &image_info);
     if (image_info.found == 0U) {
         return XCP_MEMORY_NOT_MAPPED;
+    }
+
+    if ((image_info.image_base > (UINTPTR_MAX - image_info.min_vaddr)) ||
+		(image_info.image_base > (UINTPTR_MAX - image_info.max_vaddr))) {
+		return XCP_MEMORY_NOT_MAPPED;
+    }
+
+    runtime_start = image_info.image_base + image_info.min_vaddr;
+    runtime_end = image_info.image_base + image_info.max_vaddr;
+    if ((source->address >= runtime_start) && (source->address < runtime_end)) {
+		destination->address = source->address;
+		destination->ext = source->ext;
+		return XCP_MEMORY_MAPPED;
     }
 
     symbol_address = static_cast<uintptr_t>(source->address);
