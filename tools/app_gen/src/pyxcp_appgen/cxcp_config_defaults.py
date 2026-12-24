@@ -108,7 +108,7 @@ def default_optional_commands(spec: Optional[Iterable[Dict[str, Any]]] = None) -
     ]
 
 
-def grouped_spec(spec: List[Dict[str, Any]]) -> Iterable[Iterable[Dict[str, Any]]]:
+def grouped_spec(spec: List[Dict[str, Any]]) -> Iterable[tuple[str, Iterable[Dict[str, Any]]]]:
     return it.groupby(sorted(spec, key=lambda x: x["group"]), key=lambda x: x["group"])
 
 
@@ -234,7 +234,7 @@ def render_xcp_config(
         lines.append(f"    /*\n    ** {group_name.upper().replace('_', ' ')}\n    */")
         for entry in sorted(group, key=lambda x: x["name"]):
             name = entry["name"]
-            if name in extras:
+            if extras and name in extras:
                 value = extras[name]
             else:
                 value = overrides.get(name, entry.get("default"))
