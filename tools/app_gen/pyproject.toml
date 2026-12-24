@@ -21,3 +21,21 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 pyxcp_appgen = ["templates/**/*", "data/**/*"]
+
+[tool.bumpver]
+current_version = "2026.1001-alpha"
+version_pattern = "YYYY.BUILD[-TAG]"
+commit_message = "bump version {old_version} -> {new_version}"
+tag_message = "{new_version}"
+tag_scope = "default"
+pre_commit_hook = ""
+post_commit_hook = ""
+commit = true
+tag = true
+push = true
+allowed_branches = "master,main,default,release*"
+
+[tool.bumpver.file_patterns]
+"pyproject.toml" = [
+    'current_version = "{version}"',
+]
