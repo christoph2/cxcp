@@ -80,6 +80,26 @@ target_compile_definitions(cxcp PRIVATE XCP_BUILD_TYPE=XCP_DEBUG_BUILD XCP_BUILD
 configure_test_target(cxcp)
 
 if (BUILD_TESTING)
+    add_executable(test_byte_order
+        test_byte_order.c
+        checksum_mocks.c
+        ../src/xcp.c
+        ../src/xcp_checksum.c
+        ../src/xcp_daq.c
+        ../src/xcp_util.c
+        ../flsemu/common.c
+        ../flsemu/flsemu_xcp.c
+        fls_mocks.c
+        xcp_mocks.c
+    )
+    target_include_directories(test_byte_order PRIVATE ${EXTENSION_INCS})
+    target_compile_definitions(test_byte_order PRIVATE XCP_BUILD_TYPE=XCP_DEBUG_BUILD XCP_BUILD_TESTS=1)
+    configure_test_target(test_byte_order)
+    if (MSVC)
+        target_compile_options(test_byte_order PRIVATE /wd4100 /wd4189 /wd4244 /wd4702)
+    endif ()
+    add_test(NAME native_byte_order COMMAND test_byte_order)
+
     add_executable(test_eth_discovery test_eth_discovery.c)
     target_include_directories(test_eth_discovery PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}

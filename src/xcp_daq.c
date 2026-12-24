@@ -794,7 +794,14 @@ void XcpDaq_TriggerEvent(uint8_t eventChannelNumber) {
 #if XCP_DAQ_ENABLE_TIMESTAMPING == XCP_ON
         if ((odtIdx == (XcpDaq_ODTIntegerType)0) && (insert_timestamp == XCP_TRUE)) {
             // TODO: check for sufficient space.
+            #if XCP_DAQ_TIMESTAMP_SIZE == 1
+            data[offset] = (uint8_t)timestamp;
+            #elif XCP_DAQ_TIMESTAMP_SIZE == 2
+            data[offset] = Xcp_WordByte((uint16_t)timestamp, 0);
+            data[offset + 1] = Xcp_WordByte((uint16_t)timestamp, 1);
+            #else
             XcpDaq_CopyMemory(&data[offset], (void *)&timestamp, XCP_DAQ_TIMESTAMP_SIZE);
+            #endif
             offset += XCP_DAQ_TIMESTAMP_SIZE;
         }
 #endif /* XCP_DAQ_ENABLE_TIMESTAMPING */
@@ -1086,7 +1093,14 @@ XCP_STATIC bool XcpDaq_SendPackedDtos(
             if ((uint16_t)(offset + XCP_DAQ_TIMESTAMP_SIZE) > UINT16(XCP_MAX_DTO)) {
                 return XCP_FALSE;
             }
+        #if XCP_DAQ_TIMESTAMP_SIZE == 1
+            data[offset] = (uint8_t)dtoTimestamp;
+        #elif XCP_DAQ_TIMESTAMP_SIZE == 2
+            data[offset] = Xcp_WordByte((uint16_t)dtoTimestamp, 0);
+            data[offset + 1] = Xcp_WordByte((uint16_t)dtoTimestamp, 1);
+        #else
             XcpDaq_CopyMemory(&data[offset], &dtoTimestamp, XCP_DAQ_TIMESTAMP_SIZE);
+        #endif
             offset += XCP_DAQ_TIMESTAMP_SIZE;
         }
     #else

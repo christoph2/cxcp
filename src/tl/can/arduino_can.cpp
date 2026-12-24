@@ -311,25 +311,23 @@ void XcpTl_GetSlaveId_Res(Xcp_PduType const * const pdu) {
 
         #if (XCP_ENABLE_CAN_GET_DAQ_ID == XCP_ON)
 void XcpTl_GetDaqId_Res(Xcp_PduType const * const pdu) {
-    uint16_t daq_id = (uint16_t)((uint16_t)pdu->data[2] | ((uint16_t)pdu->data[3] << 8u));
+    uint16_t daq_id = Xcp_GetWord(pdu, UINT8(2));
 
     if (daq_id > (Xcp_DaqIDCount - 1)) {
         Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
         return;
     };
     Xcp_Send8(
-        UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(1), UINT8(0), UINT8(0), XCP_LOBYTE(XCP_LOWORD(Xcp_DaqIDs[daq_id])),
-        XCP_HIBYTE(XCP_LOWORD(Xcp_DaqIDs[daq_id])), XCP_LOBYTE(XCP_HIWORD(Xcp_DaqIDs[daq_id])),
-        XCP_HIBYTE(XCP_HIWORD(Xcp_DaqIDs[daq_id]))
+        UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(1), UINT8(0), UINT8(0), Xcp_DWordByte(Xcp_DaqIDs[daq_id], 0),
+        Xcp_DWordByte(Xcp_DaqIDs[daq_id], 1), Xcp_DWordByte(Xcp_DaqIDs[daq_id], 2), Xcp_DWordByte(Xcp_DaqIDs[daq_id], 3)
     );
 }
         #endif /* XCP_ENABLE_CAN_GET_DAQ_ID */
 
         #if (XCP_ENABLE_CAN_SET_DAQ_ID == XCP_ON)
 void XcpTl_SetDaqId_Res(Xcp_PduType const * const pdu) {
-    uint16_t daq_id = (uint16_t)((uint16_t)pdu->data[2] | ((uint16_t)pdu->data[3] << 8u));
-    uint32_t can_id = (uint32_t)((uint32_t)pdu->data[4] | ((uint32_t)pdu->data[5] << 8u) | ((uint32_t)pdu->data[6] << 16u) |
-                                 ((uint32_t)pdu->data[7] << 24u));
+    uint16_t daq_id = Xcp_GetWord(pdu, UINT8(2));
+    uint32_t can_id = Xcp_GetDWord(pdu, UINT8(4));
 
     if (daq_id > (Xcp_DaqIDCount - 1)) {
         Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));

@@ -1,16 +1,6 @@
 [
   {
     "type": "enum",
-    "name": "XCP_BYTE_ORDER",
-    "default": "XCP_BYTE_ORDER_INTEL",
-    "group": "general",
-    "enum": [
-      "XCP_BYTE_ORDER_INTEL",
-      "XCP_BYTE_ORDER_MOTOROLA"
-    ]
-  },
-  {
-    "type": "enum",
     "name": "XCP_ADDRESS_GRANULARITY",
     "default": "XCP_ADDRESS_GRANULARITY_BYTE",
     "group": "general",
