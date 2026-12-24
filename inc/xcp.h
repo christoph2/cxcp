@@ -925,16 +925,20 @@ extern "C" {
         XCP_LEVEL1_COMMAND = UINT8(0xC0)
     } Xcp_CommandType;
 
-    #if (XCP_ENABLE_GET_VERSION == XCP_ON)
-        #define XCP_ENABLE_LEVEL1_COMMANDS (XCP_ON)
-    #else
-        #define XCP_ENABLE_LEVEL1_COMMANDS (XCP_OFF)
-    #endif /* XCP_ENABLE_GET_VERSION */
+    #if !defined(XCP_ENABLE_LEVEL1_COMMANDS)
+        #if (XCP_ENABLE_GET_VERSION == XCP_ON)
+            #define XCP_ENABLE_LEVEL1_COMMANDS (XCP_ON)
+        #else
+            #define XCP_ENABLE_LEVEL1_COMMANDS (XCP_OFF)
+        #endif /* XCP_ENABLE_GET_VERSION */
+    #endif     /* XCP_ENABLE_LEVEL1_COMMANDS */
 
     /* If Packed Mode is enabled, Level1 commands must be on too. */
     #if defined(XCP_DAQ_ENABLE_PACKED_MODE) && (XCP_DAQ_ENABLE_PACKED_MODE == XCP_ON)
-        #undef XCP_ENABLE_LEVEL1_COMMANDS
-        #define XCP_ENABLE_LEVEL1_COMMANDS (XCP_ON)
+        #if (XCP_ENABLE_LEVEL1_COMMANDS != XCP_ON)
+            #undef XCP_ENABLE_LEVEL1_COMMANDS
+            #define XCP_ENABLE_LEVEL1_COMMANDS (XCP_ON)
+        #endif
         #if !defined(XCP_DAQ_PACKED_MAX_SAMPLE_COUNT)
             #define XCP_DAQ_PACKED_MAX_SAMPLE_COUNT (8)
         #endif
