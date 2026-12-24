@@ -382,7 +382,7 @@ static void get_interface_mac_address(int if_index, XcpTl_MacAddress *mac_addres
         return;
     }
 
-    strncpy(ifr.ifr_name, ifname, IF_NAMESIZE - 1);
+    memcpy(ifr.ifr_name, ifname, strlen(ifname) + 1U);
     if (ioctl(sock, SIOCGIFHWADDR, &ifr) == 0) {
         memcpy(mac_address->mac, ifr.ifr_hwaddr.sa_data, 6);
     }

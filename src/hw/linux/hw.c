@@ -195,17 +195,9 @@ typedef struct tagHwStateType {
 /*
 **  Local Function Prototypes.
 */
-static void XcpHw_InitLocks(void);
-
 static uint64_t XcpHw_GetElapsedTime(uint32_t prescaler);
 
-static void XcpHw_DeinitLocks();
-
 static struct timespec Timespec_Diff(struct timespec start, struct timespec end);
-
-static void InitTUI(void);
-
-static void DeinitTUI(void);
 
 void exitFunc(void);
 

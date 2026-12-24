@@ -69,10 +69,6 @@ static int XcpTl_ReadData(uint8_t *data, uint16_t len, size_t datagram_len);
 
 static int XcpTl_ReceiveFrom(void);
 
-#if XCP_TRANSPORT_LAYER == XCP_ON_ETHERNET
-static char *Curl_inet_ntop(int af, const void *src, char *buf, size_t size);
-#endif
-
 XcpTl_ConnectionType XcpTl_Connection;
 
 static uint8_t XcpTl_RxBuffer[XCP_COMM_BUFLEN + 1U];
@@ -281,10 +277,10 @@ bool XcpTl_HandleTransportMulticastPacket(
 #if defined(XCP_ENABLE_TIME_CORRELATION) && (XCP_ENABLE_TIME_CORRELATION == XCP_ON)
     if (sub == (uint8_t)0xFA) {
         /* GET_DAQ_CLOCK_MULTICAST */
-        uint8_t cluster_bytes[] = { buf[6], buf[7] };
-        Xcp_PduType pdu = { UINT16(2), cluster_bytes };
-        uint16_t cluster_id = Xcp_GetWord(&pdu, UINT8(0));
-        uint8_t  counter    = buf[8];
+        uint8_t     cluster_bytes[] = { buf[6], buf[7] };
+        Xcp_PduType pdu             = { UINT16(2), cluster_bytes };
+        uint16_t    cluster_id      = Xcp_GetWord(&pdu, UINT8(0));
+        uint8_t     counter         = buf[8];
         XcpTimecorr_HandleMulticast(cluster_id, counter);
         return true;
     }
@@ -447,11 +443,10 @@ void *get_in_addr(struct sockaddr *sa) {
 }
 
 static int XcpTl_ReadHeader(uint16_t *len, uint16_t *counter, size_t datagram_len) {
-    uint8_t   header_buffer[8];
-    uint8_t   bytes_remaining = XCP_ETH_HEADER_SIZE;
-    uint8_t   offset          = 0;
-    int       nbytes          = 0;
-    socklen_t from_len        = (socklen_t)sizeof(XcpTl_Connection.currentAddress);
+    uint8_t header_buffer[8];
+    uint8_t bytes_remaining = XCP_ETH_HEADER_SIZE;
+    uint8_t offset          = 0;
+    int     nbytes          = 0;
 
     XCP_FOREVER {
         if (XcpTl_Connection.socketType == SOCK_DGRAM) {
@@ -483,10 +478,9 @@ static int XcpTl_ReadHeader(uint16_t *len, uint16_t *counter, size_t datagram_le
 }
 
 static int XcpTl_ReadData(uint8_t *data, uint16_t len, size_t datagram_len) {
-    uint16_t  bytes_remaining = len;
-    uint16_t  offset          = 0;
-    int       nbytes          = 0;
-    socklen_t from_len        = (socklen_t)sizeof(XcpTl_Connection.currentAddress);
+    uint16_t bytes_remaining = len;
+    uint16_t offset          = 0;
+    int      nbytes          = 0;
 
     if (len == 0U) {
         return 1;
@@ -644,7 +638,6 @@ void XcpTl_RxHandler(void) {
 static void XcpTl_Accept(void) {
     socklen_t               FromLen = 0;
     struct sockaddr_storage From;
-    uint32_t                err;
 
     /* Avoid clearing Rx buffer on each accept iteration; no data is read into it here. */
 
@@ -655,7 +648,7 @@ static void XcpTl_Accept(void) {
                 accept(XcpTl_Connection.boundSocket, (struct sockaddr *)&XcpTl_Connection.currentAddress, &FromLen);
             if (XcpTl_Connection.connectedSocket == INVALID_SOCKET) {
 #if defined(_WIN32)
-                err = WSAGetLastError();
+                uint32_t err = WSAGetLastError();
                 if (err != WSAEINTR) {
                     XcpHw_ErrorMsg("XcpTl_Accept::accept()", err);
                 }

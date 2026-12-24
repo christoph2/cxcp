@@ -48,6 +48,15 @@ const FlsEmu_ConfigType FlsEmu_Config = {
     (FlsEmu_SegmentType **)segments,
 };
 
+/* Simulator only: this does not restrict network clients' memory access. */
+bool Xcp_HookFunction_CheckMemoryAccess(Xcp_MtaType mta, uint32_t length, Xcp_MemoryAccessType access, bool programming) {
+    XCP_UNREFERENCED_PARAMETER(mta);
+    XCP_UNREFERENCED_PARAMETER(length);
+    XCP_UNREFERENCED_PARAMETER(access);
+    XCP_UNREFERENCED_PARAMETER(programming);
+    return XCP_TRUE;
+}
+
 #if defined(_WIN32)
 static Xcp_MemoryMappingResultType ECUSim_PeCoffMemoryMapper(Xcp_MtaType *dst, Xcp_MtaType const *src) {
     HMODULE                 moduleHandle = NULL;

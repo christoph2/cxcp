@@ -43,7 +43,8 @@ Return true only for an allowed range and operation. A production hook should
 check the complete range, prevent integer-overflow mistakes when calculating
 its end, distinguish read and write requests, and apply programming policy
 when ``programming`` is true. Do not copy the simulator's permissive example
-into production firmware.
+into production firmware. ``examples/ECUSim`` uses the same permissive policy:
+run it only on a trusted network, since clients can request memory access.
 
 Seed and key
 ------------
