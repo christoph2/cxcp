@@ -1,8 +1,8 @@
 import json
-from hashlib import sha256
 import logging
+from hashlib import sha256
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Union
+from typing import Any
 
 from objutils.elf import ElfParser
 
@@ -12,26 +12,26 @@ from pyxcp_appgen.cxcp_config_defaults import (
 )
 
 # Type definitions for clarity
-TYPES: Dict[str, str] = {
+TYPES: dict[str, str] = {
     "uint8": "UBYTE", "int8": "SBYTE", "uint16": "UWORD", "int16": "SWORD",
     "uint32": "ULONG", "int32": "SLONG", "uint64": "A_UINT64", "int64": "A_INT64",
     "float16": "FLOAT16_IEEE", "float": "FLOAT32_IEEE", "double": "FLOAT64_IEEE",
 }
 
-INITIALIZERS: Dict[str, str] = {
+INITIALIZERS: dict[str, str] = {
     "uint8": "0", "int8": "0", "uint16": "0U", "int16": "0",
     "uint32": "0UL", "int32": "0", "uint64": "0ULL", "int64": "0",
     "float16": "0.0", "float": "0.0f", "double": "0.0",
 }
 
-TYPE_MAP_A2L: Dict[str, str] = {
+TYPE_MAP_A2L: dict[str, str] = {
     "uint8": "U8", "int8": "I8", "uint16": "U16", "int16": "I16",
     "uint32": "U32", "int32": "I32", "uint64": "U64", "int64": "I64",
     "float16": "F16", "float": "F32", "double": "F64"
 }
 
 
-def sha256_hash_of_file(file_name: Union[str, Path]) -> Optional[str]:
+def sha256_hash_of_file(file_name: str | Path) -> str | None:
     """Calculates the SHA256 hash of a file."""
     file_path = Path(file_name)
     if not file_path.exists():
@@ -41,7 +41,7 @@ def sha256_hash_of_file(file_name: Union[str, Path]) -> Optional[str]:
         return sha256(f.read()).hexdigest()
 
 
-def load_symbol_addresses_from_elf(elf_file: Path, symbol_list: List[str]) -> Dict[str, int]:
+def load_symbol_addresses_from_elf(elf_file: Path, symbol_list: list[str]) -> dict[str, int]:
     """Looks up symbol addresses in an ELF file."""
     logger = logging.getLogger("rich")
     if not symbol_list:
@@ -53,8 +53,13 @@ def load_symbol_addresses_from_elf(elf_file: Path, symbol_list: List[str]) -> Di
 
     try:
         ep = ElfParser(str(elf_file))
-        symbols = ep.symbols.fetch(symbol_list=symbol_list, group_by_section=False)
-        symbol_addresses = {s.symbol_name: s.st_value for s in symbols}
+        symbols: Any = ep.symbols.fetch(symbol_list=symbol_list, group_by_section=False)
+        symbol_addresses: dict[str, int] = {}
+        for symbol in symbols:
+            name = getattr(symbol, "symbol_name", None)
+            value = getattr(symbol, "st_value", None)
+            if isinstance(name, str) and isinstance(value, int):
+                symbol_addresses[name] = value
         logger.info(f"Found {len(symbol_addresses)} ELF variable symbols.")
 
         missing = set(symbol_list) - set(symbol_addresses.keys())
@@ -68,7 +73,7 @@ def load_symbol_addresses_from_elf(elf_file: Path, symbol_list: List[str]) -> Di
         raise
 
 
-def _pe_parser_class():
+def _pe_parser_class() -> type[Any]:
     try:
         from objutils.pecoff import PeParser
     except ImportError as exc:
@@ -76,16 +81,16 @@ def _pe_parser_class():
     return PeParser
 
 
-def load_symbol_addresses_from_pe(pe_file: Path, symbol_list: List[str]) -> Dict[str, int]:
+def load_symbol_addresses_from_pe(pe_file: Path, symbol_list: list[str]) -> dict[str, int]:
     """Load PE symbols as RVAs, independent of the executable image base."""
     try:
-        parser = _pe_parser_class()(str(pe_file))
+        parser: Any = _pe_parser_class()(str(pe_file))
     except ImportError as exc:
         raise RuntimeError("PE symbol support requires objutils.pecoff.PeParser.") from exc
     try:
         image_base = parser.image_base()
         sections = parser.sections
-        result: Dict[str, int] = {}
+        result: dict[str, int] = {}
         for symbol in parser.symbols:
             name = symbol.get("name") if isinstance(symbol, dict) else getattr(symbol, "name", None)
             if name not in symbol_list:
@@ -103,9 +108,11 @@ def load_symbol_addresses_from_pe(pe_file: Path, symbol_list: List[str]) -> Dict
                     if isinstance(section, dict)
                     else getattr(section, "virtual_address", 0)
                 )
-                result[name] = int(value) + int(virtual_address)
+                if isinstance(name, str) and value is not None and virtual_address is not None:
+                    result[name] = int(value) + int(virtual_address)
             else:
-                result[name] = int(value) - int(image_base)
+                if isinstance(name, str) and value is not None:
+                    result[name] = int(value) - int(image_base)
         return result
     finally:
         close = getattr(parser, "close", None)
@@ -113,15 +120,15 @@ def load_symbol_addresses_from_pe(pe_file: Path, symbol_list: List[str]) -> Dict
             close()
 
 
-def validate_events(events: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+def validate_events(events: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
     """Validates and completes event configuration."""
     logger = logging.getLogger("rich")
     if not events:
         logger.warning("No events configured. Adding default event.")
         return [{"name": "default_event", "number": 0, "interval": 10}]
 
-    names: Set[str] = set()
-    numbers: Set[int] = set()
+    names: set[str] = set()
+    numbers: set[int] = set()
 
     for event in events:
         name = event.get("name")
@@ -149,7 +156,7 @@ def validate_events(events: Optional[List[Dict[str, Any]]]) -> List[Dict[str, An
     return events
 
 
-def validate_mod_common(mod_common: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+def validate_mod_common(mod_common: dict[str, Any] | None) -> dict[str, Any]:
     """Validates and completes mod_common configuration with defaults."""
     logger = logging.getLogger("rich")
     defaults = {
@@ -168,18 +175,18 @@ def validate_mod_common(mod_common: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return mod_common
 
 
-def normalize_model(data_model: Dict[str, Any], project_name: str = "xcp_app") -> Dict[str, Any]:
+def normalize_model(data_model: dict[str, Any], project_name: str = "xcp_app") -> dict[str, Any]:
     """Complete the compact model form without removing advanced configuration."""
     optional_commands = data_model.setdefault("optional_commands", default_optional_commands())
     if not isinstance(optional_commands, list):
-        raise ValueError("'optional_commands' must be a list of command names.")
+        raise TypeError("'optional_commands' must be a list of command names.")
     data_model["optional_commands"] = normalize_optional_commands(
         optional_commands
     )
 
     project = data_model.setdefault("project", {})
     if not isinstance(project, dict):
-        raise ValueError("'project' configuration must be an object.")
+        raise TypeError("'project' configuration must be an object.")
 
     name = project.setdefault("name", project_name)
     if not isinstance(name, str) or not name.strip():
@@ -187,7 +194,7 @@ def normalize_model(data_model: Dict[str, Any], project_name: str = "xcp_app") -
     project.setdefault("asap2_version", [1, 71])
     project.setdefault("header", {"version": "1.0", "project_no": name.upper()})
     if not isinstance(project["header"], dict):
-        raise ValueError("'project.header' configuration must be an object.")
+        raise TypeError("'project.header' configuration must be an object.")
     project["header"].setdefault("version", "1.0")
     project["header"].setdefault("project_no", name.upper())
 
@@ -200,7 +207,7 @@ def normalize_model(data_model: Dict[str, Any], project_name: str = "xcp_app") -
             module = {}
         project["module"] = module
     if not isinstance(module, dict):
-        raise ValueError("'project.module' configuration must be an object.")
+        raise TypeError("'project.module' configuration must be an object.")
 
     module.setdefault("name", name)
     module.setdefault("includes", ["XCP_104.aml"])
@@ -215,10 +222,10 @@ def normalize_model(data_model: Dict[str, Any], project_name: str = "xcp_app") -
         "max": 4294967295,
     }])
     if not isinstance(measurements, list):
-        raise ValueError("'project.module.measurements' must be a list.")
+        raise TypeError("'project.module.measurements' must be a list.")
     for measurement in measurements:
         if not isinstance(measurement, dict):
-            raise ValueError("Each measurement must be an object.")
+            raise TypeError("Each measurement must be an object.")
         if "name" not in measurement and "id" in measurement:
             measurement["name"] = measurement["id"]
         if not measurement.get("name"):
@@ -232,10 +239,10 @@ def normalize_model(data_model: Dict[str, Any], project_name: str = "xcp_app") -
         "measurements": [m["name"] for m in measurements],
     }])
     if not isinstance(groups, list):
-        raise ValueError("'project.module.groups' must be a list.")
+        raise TypeError("'project.module.groups' must be a list.")
     for group in groups:
         if not isinstance(group, dict):
-            raise ValueError("Each DAQ group must be an object.")
+            raise TypeError("Each DAQ group must be an object.")
         group.setdefault("priority", 0)
         group.setdefault("prescaler", 1)
         group.setdefault("stim", False)
@@ -251,7 +258,7 @@ def normalize_model(data_model: Dict[str, Any], project_name: str = "xcp_app") -
     return data_model
 
 
-def load_config_json(json_file: Path) -> Dict[str, Any]:
+def load_config_json(json_file: Path) -> dict[str, Any]:
     """Loads the main JSON configuration file."""
     logger = logging.getLogger("rich")
     try:
@@ -259,7 +266,7 @@ def load_config_json(json_file: Path) -> Dict[str, Any]:
             data_model = json.load(f)
         if not isinstance(data_model, dict):
             logger.error(f"Invalid JSON format in {json_file}. Expected a dictionary.")
-            raise ValueError("JSON model must be a dictionary.")
+            raise TypeError("JSON model must be a dictionary.")
         return data_model
     except FileNotFoundError:
         logger.error(f"JSON file not found: {json_file}")
@@ -269,33 +276,17 @@ def load_config_json(json_file: Path) -> Dict[str, Any]:
         raise
 
 
-def delete_directory(path):
+def delete_directory(path: str | Path) -> None:
     path = Path(path)
     for child in path.iterdir():
         if child.is_file():
             try:
                 child.unlink()
-            except Exception as e:
+            except OSError as e:
                 print(f"Error deleting file: {child}. Error: {e}")
         else:
             delete_directory(child)
     try:
         path.rmdir()
-    except Exception as e:
-        print(f"Error deleting directory: {path}. Error: {e}")
-
-
-def delete_directory(path):
-    path = Path(path)
-    for child in path.iterdir():
-        if child.is_file():
-            try:
-                child.unlink()
-            except Exception as e:
-                print(f"Error deleting file: {child}. Error: {e}")
-        else:
-            delete_directory(child)
-    try:
-        path.rmdir()
-    except Exception as e:
+    except OSError as e:
         print(f"Error deleting directory: {path}. Error: {e}")

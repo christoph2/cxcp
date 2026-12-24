@@ -7,7 +7,7 @@ import shutil
 import sys
 import traceback
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any
 
 from arduinodisco import discover_boards
 from rich.console import Console
@@ -15,7 +15,9 @@ from rich.logging import RichHandler
 from rich.prompt import Prompt
 from rich.table import Table
 
+from pyxcp_appgen import utils
 from pyxcp_appgen.arduino import ArduinoManager
+from pyxcp_appgen.cxcp_config_defaults import DEFAULT_SPEC_PATH, render_xcp_config
 from pyxcp_appgen.pc import (
     PcManager,
     assign_measurement_addresses,
@@ -24,8 +26,6 @@ from pyxcp_appgen.pc import (
 )
 from pyxcp_appgen.renderer import Renderer
 from pyxcp_appgen.state import ProjectState
-from pyxcp_appgen.cxcp_config_defaults import DEFAULT_SPEC_PATH, render_xcp_config
-from pyxcp_appgen import utils
 
 VALID_TRANSPORTS = ("SXI", "CAN", "ETH", "BTH")
 VALID_TARGETS = ("arduino", "pc")
@@ -42,8 +42,8 @@ class AppGenerator:
     def __init__(
             self,
             json_file: str,
-            port: Optional[str] = None,
-            fqbn: Optional[str] = None,
+            port: str | None = None,
+            fqbn: str | None = None,
             select_board: bool = True,
             prepare_files: bool = True,
     ) -> None:
@@ -70,14 +70,18 @@ class AppGenerator:
         if select_board and self.data_model.get("target", "arduino").lower() == "arduino":
             self._handle_board_selection()
 
-        self.symbol_addresses: Dict[str, int] = {}
+        self.symbol_addresses: dict[str, int] = {}
         self.renderer = Renderer(TEMPLATES_DIR, self.data_model, self.symbol_addresses)
 
     def __del__(self) -> None:
         self.state.save()
 
     def _handle_board_selection(self) -> None:
-        available_boards = {p.port.device: p.board.fqbn for p in discover_boards()}
+        available_boards: dict[str, str] = {}
+        for board_info in discover_boards():
+            fqbn = getattr(board_info.board, "fqbn", None)
+            if fqbn:
+                available_boards[board_info.port.device] = fqbn
         self.state.boards["available"] = available_boards
 
         if self.cli_port or self.cli_fqbn:
@@ -96,14 +100,16 @@ class AppGenerator:
                     return  # Board is still valid
                 else:
                     av_fqbn = available_boards.get(port)
-                    if av_fqbn.startswith("esp32") and fqbn.startswith("esp32"):
+                    if av_fqbn and av_fqbn.startswith("esp32") and fqbn.startswith("esp32"):
                         # Special case ESP32: Override genereic "esp32:esp32:esp32_family"
                         return
 
         selected_board = self.discover_board(available_boards)
         if selected_board:
-            fqbn = selected_board.board.fqbn
+            fqbn = getattr(selected_board.board, "fqbn", None)
             port = selected_board.port.device
+            if not fqbn:
+                raise RuntimeError("Selected board has no FQBN.")
             self.logger.info(f"Selected board: {fqbn}, Port: {port}")
             self.state.boards["selected"] = {port: fqbn}
         elif not self.state.boards.get("selected"):
@@ -131,7 +137,7 @@ class AppGenerator:
             self.output_path = self.sketch_pth
         if self.transport not in VALID_TRANSPORTS:
             self.logger.error(f"Invalid transport {self.transport!r}. Choose one of  {VALID_TRANSPORTS!r}.")
-            raise
+            raise ValueError(f"Invalid transport {self.transport!r}.")
         module = project.get("module")
         if not module:
             raise ValueError("No 'module' configuration found in 'project'.")
@@ -173,6 +179,8 @@ class AppGenerator:
 
         copy_needed = source_hash is not None and source_hash != dest_hash
         if copy_needed:
+            if source is None:
+                raise FileNotFoundError("Cannot copy xcp.h because no source path is available.")
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, dest)
             self.logger.info(f"Copied xcp.h from {source} to {dest}")
@@ -262,7 +270,7 @@ class AppGenerator:
         selected = self.state.boards.get("selected")
         if not selected:
             raise RuntimeError("No board selected. Build not possible.")
-        fqbn = list(selected.values())[0]
+        fqbn = next(iter(selected.values()))
 
         rebuild_needed = (
                 force
@@ -273,6 +281,8 @@ class AppGenerator:
         )
 
         if rebuild_needed:
+            if self.arduino_manager is None:
+                raise RuntimeError("Arduino manager is unavailable for an Arduino target.")
             self.arduino_manager.build(fqbn)
             self.state.update_last_built_fqbn(fqbn)
             self.state.update_hash(self.elf_file)
@@ -320,6 +330,8 @@ class AppGenerator:
         if not selected:
             raise RuntimeError("No board or port selected. Upload not possible.")
         port, fqbn = next(iter(selected.items()))
+        if self.arduino_manager is None:
+            raise RuntimeError("Arduino manager is unavailable for an Arduino target.")
         self.arduino_manager.upload(fqbn, port)
         self.logger.info("Upload successful.")
 
@@ -327,6 +339,8 @@ class AppGenerator:
         if self.target == "pc":
             PcManager(self.output_path).clean()
             return
+        if self.arduino_manager is None:
+            raise RuntimeError("Arduino manager is unavailable for an Arduino target.")
         self.arduino_manager.clean()
 
     def load_symbol_addresses(self) -> None:
@@ -334,7 +348,7 @@ class AppGenerator:
         symbol_list = [m.get("name") for m in meas if m.get("name")]
         self.symbol_addresses = utils.load_symbol_addresses_from_elf(self.elf_file, symbol_list)
 
-    def discover_board(self, available_boards: Dict[str, str]) -> Optional[Any]:
+    def discover_board(self, available_boards: dict[str, str]) -> Any | None:
         found_boards = discover_boards()
         if not found_boards:
             self.logger.warning("No boards found.")
@@ -354,7 +368,8 @@ class AppGenerator:
         table.add_column("Port", style="green")
 
         for i, board_info in enumerate(sorted_boards):
-            table.add_row(str(i), board_info.board.fqbn, board_info.port.device)
+            fqbn = getattr(board_info.board, "fqbn", "")
+            table.add_row(str(i), fqbn, board_info.port.device)
 
         console.print(table)
         choices = [str(i) for i in range(len(sorted_boards))]
@@ -423,7 +438,7 @@ def main() -> None:
     except (ValueError, FileNotFoundError, RuntimeError) as e:
         logging.getLogger("rich").error(f"A clear error occurred: {e}")
         sys.exit(1)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logging.getLogger("rich").error(f"An unexpected error occurred: {e}")
         traceback.print_exc()
         sys.exit(1)
