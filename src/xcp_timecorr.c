@@ -49,7 +49,7 @@ typedef struct tagXcpTimecorr_StateType {
     **  Clock info data block (uploaded by master via UPLOAD cmd)
     ** ============================================================
     **
-    ** Layout (all fields Intel byte order):
+    ** Layout (multi-byte fields use the target byte order):
     **   [0 .. 23]  XCP slave clock info   (always present when SLV_CLK_INFO bit set)
     **   [24 .. 47] Grandmaster clock info (present when GRANDM_CLK_INFO bit set)
     **   [48 .. 63] Clock relation         (present when CLK_RELATION bit set, grandmaster required)
@@ -108,31 +108,20 @@ static uint8_t XcpTimecorr_BuildSyncState(void);
 
 /*
 ** ============================================================
-**  Helpers: little-endian write utilities
+**  Helpers: native byte-order write utilities
 ** ============================================================
 */
 
-static void WriteU16LE(uint8_t *dst, uint16_t v) {
-    dst[0] = (uint8_t)(v & 0xFFu);
-    dst[1] = (uint8_t)((v >> 8u) & 0xFFu);
+static void WriteU16(uint8_t *dst, uint16_t v) {
+    XcpUtl_MemCopy(dst, &v, sizeof(v));
 }
 
-static void WriteU32LE(uint8_t *dst, uint32_t v) {
-    dst[0] = (uint8_t)(v & 0xFFu);
-    dst[1] = (uint8_t)((v >> 8u) & 0xFFu);
-    dst[2] = (uint8_t)((v >> 16u) & 0xFFu);
-    dst[3] = (uint8_t)((v >> 24u) & 0xFFu);
+static void WriteU32(uint8_t *dst, uint32_t v) {
+    XcpUtl_MemCopy(dst, &v, sizeof(v));
 }
 
-static void WriteU64LE(uint8_t *dst, uint64_t v) {
-    dst[0] = (uint8_t)(v & 0xFFu);
-    dst[1] = (uint8_t)((v >> 8u) & 0xFFu);
-    dst[2] = (uint8_t)((v >> 16u) & 0xFFu);
-    dst[3] = (uint8_t)((v >> 24u) & 0xFFu);
-    dst[4] = (uint8_t)((v >> 32u) & 0xFFu);
-    dst[5] = (uint8_t)((v >> 40u) & 0xFFu);
-    dst[6] = (uint8_t)((v >> 48u) & 0xFFu);
-    dst[7] = (uint8_t)((v >> 56u) & 0xFFu);
+static void WriteU64(uint8_t *dst, uint64_t v) {
+    XcpUtl_MemCopy(dst, &v, sizeof(v));
 }
 
 /*
@@ -170,7 +159,7 @@ uint16_t XcpTimecorr_GetClusterAffiliation(void) {
 
 void XcpTimecorr_HandleTimeCorrelationProperties(Xcp_PduType const * const pdu) {
     /*
-     * Command layout (Intel byte order):
+     * Command layout:
      *   [0] 0xC6  command code
      *   [1]       SET_PROPERTIES
      *   [2]       GET_PROPERTIES_REQUEST
@@ -255,7 +244,7 @@ void XcpTimecorr_HandleTimeCorrelationProperties(Xcp_PduType const * const pdu) 
      *   [3]       SYNC_STATE
      *   [4]       CLOCK_INFO
      *   [5]       RESERVED
-     *   [6..7]    CLUSTER_ID (WORD, Intel byte order)
+     *   [6..7]    CLUSTER_ID (WORD)
      */
 
     /* SLAVE_CONFIG byte:
@@ -275,7 +264,7 @@ void XcpTimecorr_HandleTimeCorrelationProperties(Xcp_PduType const * const pdu) 
     Xcp_Send8(
         UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), slave_config, observable_clocks, sync_state, clock_info_byte,
         UINT8(0), /* RESERVED */
-        XCP_LOBYTE(XcpTimecorr_State.cluster_affiliation), XCP_HIBYTE(XcpTimecorr_State.cluster_affiliation)
+        Xcp_WordByte(XcpTimecorr_State.cluster_affiliation, 0), Xcp_WordByte(XcpTimecorr_State.cluster_affiliation, 1)
     );
 }
 
@@ -396,14 +385,14 @@ static uint8_t XcpTimecorr_BuildSyncState(void) {
  */
 static void XcpTimecorr_WriteClockInfoStruct(uint8_t *dst, XcpTimecorr_ClockInfoType const *info) {
     XcpUtl_MemCopy(dst, info->uuid, UINT32(8)); /* UUID (8 bytes) */
-    WriteU16LE(dst + 8u, info->ticks);          /* Timestamp Ticks */
+    WriteU16(dst + 8u, info->ticks);            /* Timestamp Ticks */
     dst[10u] = info->unit;                      /* Timestamp Unit */
     dst[11u] = info->stratum;                   /* Stratum Level */
     dst[12u] = info->native_size;               /* Native timestamp size */
     dst[13u] = info->epoch;                     /* Epoch */
     dst[14u] = UINT8(0);                        /* Reserved (WORD) */
     dst[15u] = UINT8(0);
-    WriteU64LE(dst + 16u, info->max_timestamp); /* MAX_TIMESTAMP_VALUE_BEFORE_WRAP_AROUND */
+    WriteU64(dst + 16u, info->max_timestamp);   /* MAX_TIMESTAMP_VALUE_BEFORE_WRAP_AROUND */
 }
 
 /*
@@ -445,8 +434,8 @@ static void XcpTimecorr_BuildClockInfoBlock(bool include_grandm, bool include_re
             slv_ts = (uint64_t)XcpHw_GetTimerCounter();
             XCP_LEAVE_CRITICAL();
 
-            WriteU64LE(p, grandm_ts);   /* Origin (grandmaster timestamp) */
-            WriteU64LE(p + 8u, slv_ts); /* XCP slave timestamp */
+            WriteU64(p, grandm_ts);   /* Origin (grandmaster timestamp) */
+            WriteU64(p + 8u, slv_ts); /* XCP slave timestamp */
         } else {
             XcpUtl_ZeroMem(p, CLOCK_RELATION_BLOCK_SIZE);
         }
@@ -543,26 +532,26 @@ static void XcpTimecorr_SendTimeSyncInternal(
 
     /* Append XCP slave timestamp */
     if (fmt_xcp_slv == UINT8(1)) {
-        WriteU32LE(payload + pos, slv_ts_32);
+        WriteU32(payload + pos, slv_ts_32);
         pos += UINT8(4);
     } else if (fmt_xcp_slv == UINT8(2)) {
-        WriteU64LE(payload + pos, slv_ts_64);
+        WriteU64(payload + pos, slv_ts_64);
         pos += UINT8(8);
     }
 
     /* Append grandmaster timestamp */
     if (fmt_grandm == UINT8(1)) {
-        WriteU32LE(payload + pos, grandm_ts_32);
+        WriteU32(payload + pos, grandm_ts_32);
         pos += UINT8(4);
     } else if (fmt_grandm == UINT8(2)) {
-        WriteU64LE(payload + pos, grandm_ts_64);
+        WriteU64(payload + pos, grandm_ts_64);
         pos += UINT8(8);
     }
 
     /* Cluster Identifier + Counter (only for TRIGGER_INITIATOR 2 or 3) */
     if (include_cluster_id) {
-        payload[pos++] = XCP_LOBYTE(cluster_id);
-        payload[pos++] = XCP_HIBYTE(cluster_id);
+        payload[pos++] = Xcp_WordByte(cluster_id, 0);
+        payload[pos++] = Xcp_WordByte(cluster_id, 1);
         payload[pos++] = counter;
     }
 

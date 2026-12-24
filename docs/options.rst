@@ -16,8 +16,10 @@ Core identity and behavior
 ``XCP_GET_ID_0`` and ``XCP_GET_ID_1`` provide the standard GET_ID responses.
 ``XCP_BUILD_TYPE`` selects debug or release behavior, while
 ``XCP_ENABLE_EXTERN_C_GUARDS`` enables C linkage when the header is consumed
-from C++. Set ``XCP_BYTE_ORDER`` and ``XCP_ADDRESS_GRANULARITY`` to describe
-the target representation.
+from C++. Set ``XCP_ADDRESS_GRANULARITY`` to describe the target
+representation. The target byte order is detected at runtime and advertised
+in CONNECT; the former ``XCP_BYTE_ORDER`` configuration option is ignored.
+The A2L byte order must match the target.
 
 ``XCP_CHECKSUM_METHOD`` selects the checksum algorithm. When
 ``XCP_CHECKSUM_CHUNKED_CALCULATION`` is enabled, the periodic core processing

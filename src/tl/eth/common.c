@@ -281,7 +281,9 @@ bool XcpTl_HandleTransportMulticastPacket(
 #if defined(XCP_ENABLE_TIME_CORRELATION) && (XCP_ENABLE_TIME_CORRELATION == XCP_ON)
     if (sub == (uint8_t)0xFA) {
         /* GET_DAQ_CLOCK_MULTICAST */
-        uint16_t cluster_id = (uint16_t)((uint16_t)buf[6] | ((uint16_t)buf[7] << 8u));
+        uint8_t cluster_bytes[] = { buf[6], buf[7] };
+        Xcp_PduType pdu = { UINT16(2), cluster_bytes };
+        uint16_t cluster_id = Xcp_GetWord(&pdu, UINT8(0));
         uint8_t  counter    = buf[8];
         XcpTimecorr_HandleMulticast(cluster_id, counter);
         return true;

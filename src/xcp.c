@@ -1474,14 +1474,14 @@ XCP_STATIC void Xcp_GetDaqPackedMode_Res(Xcp_PduType const * const pdu) {
 
     XcpDaq_GetPackedMode(daqListNumber, &packedMode, &tsMode, &sampleCount);
 
-    /* Response: [0xFF][packed_mode][ts_mode][sample_count_lo][sample_count_hi] */
+    /* Response: [0xFF][packed_mode][ts_mode][sample_count] */
     dataOut = Xcp_GetCtoOutPtr();
     Xcp_SetCtoOutLen(UINT16(5));
     dataOut[0] = XCP_PACKET_IDENTIFIER_RES;
     dataOut[1] = packedMode;
     dataOut[2] = tsMode;
-    dataOut[3] = XCP_LOBYTE(sampleCount);
-    dataOut[4] = XCP_HIBYTE(sampleCount);
+    dataOut[3] = Xcp_WordByte(sampleCount, 0);
+    dataOut[4] = Xcp_WordByte(sampleCount, 1);
     Xcp_SendCto();
 }
 
@@ -1502,7 +1502,7 @@ void Xcp_Connect_Res(Xcp_PduType const * const pdu) {
 
     resource = Xcp_GetResourceMask();
 
-    commModeBasic |= XCP_BYTE_ORDER;
+    commModeBasic |= Xcp_GetByteOrder();
     commModeBasic |= XCP_ADDRESS_GRANULARITY;
 #if XCP_ENABLE_SLAVE_BLOCKMODE == XCP_ON
     commModeBasic |= XCP_SLAVE_BLOCK_MODE;
@@ -1515,7 +1515,7 @@ void Xcp_Connect_Res(Xcp_PduType const * const pdu) {
 
     Xcp_Send8(
         UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(resource), UINT8(commModeBasic), UINT8(XCP_MAX_CTO),
-        XCP_LOBYTE(XCP_MAX_DTO), XCP_HIBYTE(XCP_MAX_DTO), UINT8(XCP_PROTOCOL_VERSION_MAJOR),
+        Xcp_WordByte(XCP_MAX_DTO, 0), Xcp_WordByte(XCP_MAX_DTO, 1), UINT8(XCP_PROTOCOL_VERSION_MAJOR),
         UINT8(XCP_TRANSPORT_LAYER_VERSION_MAJOR)
     );
     /*DBG_PRINT("MAX-DTO: %04X H: %02X L: %02X\n\r", XCP_MAX_DTO,
@@ -1627,8 +1627,8 @@ void Xcp_GetId_Res(Xcp_PduType const * const pdu) {
         Xcp_SetMta(Xcp_GetNonPagedAddress(response));
     }
     Xcp_Send8(
-        UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(0), UINT8(0), UINT8(0), XCP_LOBYTE(XCP_LOWORD(response_len)),
-        XCP_HIBYTE(XCP_LOWORD(response_len)), XCP_LOBYTE(XCP_HIWORD(response_len)), XCP_HIBYTE(XCP_HIWORD(response_len))
+        UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(0), UINT8(0), UINT8(0), Xcp_DWordByte(response_len, 0),
+        Xcp_DWordByte(response_len, 1), Xcp_DWordByte(response_len, 2), Xcp_DWordByte(response_len, 3)
     );
 }
 
@@ -1808,17 +1808,16 @@ void Xcp_SetMta_Res(Xcp_PduType const * const pdu) {
 
 void Xcp_SendChecksumPositiveResponse(Xcp_ChecksumType checksum) {
     Xcp_Send8(
-        UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(XCP_CHECKSUM_METHOD), UINT8(0), UINT8(0),
-        XCP_LOBYTE(XCP_LOWORD(checksum)), XCP_HIBYTE(XCP_LOWORD(checksum)), XCP_LOBYTE(XCP_HIWORD(checksum)),
-        XCP_HIBYTE(XCP_HIWORD(checksum))
+        UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(XCP_CHECKSUM_METHOD), UINT8(0), UINT8(0), Xcp_DWordByte(checksum, 0),
+        Xcp_DWordByte(checksum, 1), Xcp_DWordByte(checksum, 2), Xcp_DWordByte(checksum, 3)
     );
 }
 
 void Xcp_SendChecksumOutOfRangeResponse(void) {
     Xcp_Send8(
         UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_ERR), UINT8(ERR_OUT_OF_RANGE), UINT8(0), UINT8(0),
-        XCP_LOBYTE(XCP_LOWORD(XCP_CHECKSUM_MAXIMUM_BLOCK_SIZE)), XCP_HIBYTE(XCP_LOWORD(XCP_CHECKSUM_MAXIMUM_BLOCK_SIZE)),
-        XCP_LOBYTE(XCP_HIWORD(XCP_CHECKSUM_MAXIMUM_BLOCK_SIZE)), XCP_HIBYTE(XCP_HIWORD(XCP_CHECKSUM_MAXIMUM_BLOCK_SIZE))
+        Xcp_DWordByte(XCP_CHECKSUM_MAXIMUM_BLOCK_SIZE, 0), Xcp_DWordByte(XCP_CHECKSUM_MAXIMUM_BLOCK_SIZE, 1),
+        Xcp_DWordByte(XCP_CHECKSUM_MAXIMUM_BLOCK_SIZE, 2), Xcp_DWordByte(XCP_CHECKSUM_MAXIMUM_BLOCK_SIZE, 3)
     );
 }
 
@@ -2103,15 +2102,14 @@ XCP_STATIC void Xcp_GetSegmentInfo_Res(Xcp_PduType const * const pdu) {
                     case 0: /* Address */
                         Xcp_Send8(
                             UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(0), UINT8(0), UINT8(0),
-                            XCP_LOBYTE(XCP_LOWORD(info.address)), XCP_HIBYTE(XCP_LOWORD(info.address)),
-                            XCP_LOBYTE(XCP_HIWORD(info.address)), XCP_HIBYTE(XCP_HIWORD(info.address))
+                            Xcp_DWordByte(info.address, 0), Xcp_DWordByte(info.address, 1), Xcp_DWordByte(info.address, 2),
+                            Xcp_DWordByte(info.address, 3)
                         );
                         break;
                     case 1: /* Length */
                         Xcp_Send8(
-                            UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(0), UINT8(0), UINT8(0),
-                            XCP_LOBYTE(XCP_LOWORD(info.length)), XCP_HIBYTE(XCP_LOWORD(info.length)),
-                            XCP_LOBYTE(XCP_HIWORD(info.length)), XCP_HIBYTE(XCP_HIWORD(info.length))
+                            UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(0), UINT8(0), UINT8(0), Xcp_DWordByte(info.length, 0),
+                            Xcp_DWordByte(info.length, 1), Xcp_DWordByte(info.length, 2), Xcp_DWordByte(info.length, 3)
                         );
                         break;
                     default:
@@ -2284,8 +2282,8 @@ void Xcp_ReadDaq_Res(Xcp_PduType const * const pdu) {
 
     Xcp_Send8(
         UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(bitOffset), UINT8(elemSize), UINT8(adddrExt),
-        XCP_LOBYTE(XCP_LOWORD(address)), XCP_HIBYTE(XCP_LOWORD(address)), XCP_LOBYTE(XCP_HIWORD(address)),
-        XCP_HIBYTE(XCP_HIWORD(address))
+        Xcp_DWordByte((uint32_t)address, 0), Xcp_DWordByte((uint32_t)address, 1), Xcp_DWordByte((uint32_t)address, 2),
+        Xcp_DWordByte((uint32_t)address, 3)
     );
 }
     #endif /* XCP_ENABLE_READ_DAQ */
@@ -2511,8 +2509,8 @@ void Xcp_GetDaqProcessorInfo_Res(Xcp_PduType const * const pdu) {
     listCount = XcpDaq_GetListCount();
 
     Xcp_Send8(
-        UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), properties, XCP_LOBYTE(listCount), XCP_HIBYTE(listCount),
-        XCP_LOBYTE(UINT16(XCP_DAQ_MAX_EVENT_CHANNEL)), XCP_HIBYTE(UINT16(XCP_DAQ_MAX_EVENT_CHANNEL)),
+        UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), properties, Xcp_WordByte(listCount, 0), Xcp_WordByte(listCount, 1),
+        Xcp_WordByte(UINT16(XCP_DAQ_MAX_EVENT_CHANNEL), 0), Xcp_WordByte(UINT16(XCP_DAQ_MAX_EVENT_CHANNEL), 1),
         #if XCP_DAQ_ENABLE_PREDEFINED_LISTS == XCP_ON
         XcpDaq_PredefinedListCount,
         #else
@@ -2660,8 +2658,8 @@ void Xcp_GetDaqClock_Res(Xcp_PduType const * const pdu) {
 
     /* Legacy mode response */
     Xcp_Send8(
-        UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(0), UINT8(0), UINT8(0), XCP_LOBYTE(XCP_LOWORD(timestamp)),
-        XCP_HIBYTE(XCP_LOWORD(timestamp)), XCP_LOBYTE(XCP_HIWORD(timestamp)), XCP_HIBYTE(XCP_HIWORD(timestamp))
+        UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(0), UINT8(0), UINT8(0), Xcp_DWordByte(timestamp, 0),
+        Xcp_DWordByte(timestamp, 1), Xcp_DWordByte(timestamp, 2), Xcp_DWordByte(timestamp, 3)
     );
 }
 
@@ -2979,60 +2977,45 @@ void Xcp_CopyMemory(Xcp_MtaType dst, Xcp_MtaType src, uint32_t len) {
 
 #endif /* XCP_REPLACE_STD_COPY_MEMORY */
 
-INLINE uint8_t Xcp_GetByte(Xcp_PduType const * const pdu, uint8_t offs) {
+uint8_t Xcp_GetByte(Xcp_PduType const * const pdu, uint8_t offs) {
     return (*(pdu->data + offs));
 }
 
-INLINE uint16_t Xcp_GetWord(Xcp_PduType const * const pdu, uint8_t offs) {
-#if XCP_BYTE_ORDER == XCP_BYTE_ORDER_INTEL
-    return ((*(pdu->data + offs)) & UINT8(0xff)) | (((*(pdu->data + UINT8(1) + offs)) & UINT8(0xff)) << UINT8(8));
-#elif XCP_BYTE_ORDER == XCP_BYTE_ORDER_MOTOROLA
-    return (((*(pdu->data + offs)) & UINT8(0xff)) << UINT8(8)) | ((*(pdu->data + UINT8(1) + offs)) & UINT8(0xff));
-#endif
+uint8_t Xcp_GetByteOrder(void) {
+    const uint16_t one = UINT16(1);
+    return (*(const unsigned char *)&one == 1u) ? XCP_BYTE_ORDER_INTEL : XCP_BYTE_ORDER_MOTOROLA;
 }
 
-INLINE uint32_t Xcp_GetDWord(Xcp_PduType const * const pdu, uint8_t offs) {
-    uint16_t h = UINT16(0);
-    uint16_t l = UINT16(0);
-
-#if XCP_BYTE_ORDER == XCP_BYTE_ORDER_INTEL
-    l = Xcp_GetWord(pdu, offs + 0);
-    h = Xcp_GetWord(pdu, offs + 2);
-#elif XCP_BYTE_ORDER == XCP_BYTE_ORDER_MOTOROLA
-    h = Xcp_GetWord(pdu, offs + 0);
-    l = Xcp_GetWord(pdu, offs + 2);
-#endif
-    return (uint32_t)(h * 0x10000) + l;
+uint8_t Xcp_WordByte(uint16_t value, uint8_t index) {
+    return ((const unsigned char *)&value)[index];
 }
 
-INLINE
+uint8_t Xcp_DWordByte(uint32_t value, uint8_t index) {
+    return ((const unsigned char *)&value)[index];
+}
+
+uint16_t Xcp_GetWord(Xcp_PduType const * const pdu, uint8_t offs) {
+    uint16_t value;
+    XcpUtl_MemCopy(&value, pdu->data + offs, sizeof(value));
+    return value;
+}
+
+uint32_t Xcp_GetDWord(Xcp_PduType const * const pdu, uint8_t offs) {
+    uint32_t value;
+    XcpUtl_MemCopy(&value, pdu->data + offs, sizeof(value));
+    return value;
+}
 
 void Xcp_SetByte(Xcp_PduType const * const pdu, uint8_t offs, uint8_t value) {
     (*(pdu->data + offs)) = value;
 }
 
-INLINE
-
 void Xcp_SetWord(Xcp_PduType const * const pdu, uint8_t offs, uint16_t value) {
-#if XCP_BYTE_ORDER == XCP_BYTE_ORDER_INTEL
-    (*(pdu->data + offs))            = value & UINT8(0xff);
-    (*(pdu->data + UINT8(1) + offs)) = (value & UINT16(0xff00)) >> UINT8(8);
-#elif XCP_BYTE_ORDER == XCP_BYTE_ORDER_MOTOROLA
-    (*(pdu->data + offs))            = (value & UINT16(0xff00)) >> UINT8(8);
-    (*(pdu->data + UINT8(1) + offs)) = value & UINT8(0xff);
-#endif
+    XcpUtl_MemCopy(pdu->data + offs, &value, sizeof(value));
 }
 
-INLINE
-
 void Xcp_SetDWord(Xcp_PduType const * const pdu, uint8_t offs, uint32_t value) {
-#if XCP_BYTE_ORDER == XCP_BYTE_ORDER_INTEL
-    Xcp_SetWord(pdu, offs + 2, (value & UINT32(0xffff0000)) >> UINT8(16));
-    Xcp_SetWord(pdu, offs + 0, value & UINT32(0x0000ffff));
-#elif XCP_BYTE_ORDER == XCP_BYTE_ORDER_MOTOROLA
-    Xcp_SetWord(pdu, offs + 0, (value & UINT32(0xffff0000)) >> UINT8(16));
-    Xcp_SetWord(pdu, offs + 2, value & UINT32(0x0000ffff));
-#endif
+    XcpUtl_MemCopy(pdu->data + offs, &value, sizeof(value));
 }
 
 #if XCP_ENABLE_RESOURCE_PROTECTION == XCP_ON

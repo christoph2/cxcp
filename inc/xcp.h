@@ -1529,6 +1529,12 @@ extern "C" {
 
     uint8_t Xcp_GetByte(Xcp_PduType const * const value, uint8_t offs);
 
+    uint8_t Xcp_GetByteOrder(void);
+
+    uint8_t Xcp_WordByte(uint16_t value, uint8_t index);
+
+    uint8_t Xcp_DWordByte(uint32_t value, uint8_t index);
+
     uint16_t Xcp_GetWord(Xcp_PduType const * const value, uint8_t offs);
 
     uint32_t Xcp_GetDWord(Xcp_PduType const * const value, uint8_t offs);
