@@ -28,8 +28,9 @@ jobs:
           cmake --build build/xcpsim --parallel 2
       - name: Build ECUSim
         run: |
-          cmake -S examples/ECUSim -B build/ECUSim -DCMAKE_BUILD_TYPE=Debug
+          cmake -S examples/ECUSim -B build/ECUSim -DCMAKE_BUILD_TYPE=Debug -DECUSIM_BUILD_TESTS=ON
           cmake --build build/ECUSim --config Debug --parallel 2
+          ctest --test-dir build/ECUSim -C Debug --output-on-failure
       - name: Build test extensions (Linux with sanitizers)
         if: runner.os == 'Linux'
         run: python tests/build.py --sanitizers

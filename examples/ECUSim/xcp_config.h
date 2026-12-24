@@ -7,8 +7,6 @@
  */
 #include "../xcpsim/xcp_config.h"
 
-#define ECUSIM_ENABLE_ELF_MAPPER_TRACE XCP_ON
-
 #undef XCP_ENABLE_EXTERN_C_GUARDS
 #define XCP_ENABLE_EXTERN_C_GUARDS XCP_ON
 
