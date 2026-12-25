@@ -59,8 +59,11 @@ Seed/key protection needs both ``XCP_ENABLE_GET_SEED`` and
        Xcp_1DArrayType *result
    );
 
-Set ``result->data`` and ``result->length`` to a valid seed buffer for the
-requested resource, then return true when a seed is available. The unlock
+Set ``result->data`` and ``result->length`` to a valid, non-empty seed buffer
+for the requested resource, then return true when a seed is available. The
+core copies the seed and sends it across as many GET_SEED responses as needed.
+This reserves 255 bytes of state when resource protection is enabled.
+Return false if a seed cannot be provided. The unlock
 implementation receives the resource and supplied key:
 
 .. code-block:: c

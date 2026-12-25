@@ -866,6 +866,8 @@ void Xcp_DefaultResourceProtection(void) {
 #if XCP_ENABLE_RESOURCE_PROTECTION == XCP_ON
     Xcp_State.resourceProtection = UINT8(0);
     Xcp_State.seedRequested      = UINT8(0);
+    Xcp_State.seedLength         = UINT8(0);
+    Xcp_State.seedOffset         = UINT8(0);
     #if (XCP_PROTECT_CAL == XCP_ON) || (XCP_PROTECT_PAG == XCP_ON)
     Xcp_State.resourceProtection |= XCP_RESOURCE_CAL_PAG;
     #endif /* XCP_PROTECT_CAL */
@@ -1647,55 +1649,73 @@ void Xcp_GetSeed_Res(Xcp_PduType const * const pdu) {
     DBG_TRACE("GET_SEED [mode: %02x resource: %02x]\n\r", mode, resource);
 
     XCP_ASSERT_PGM_IDLE();
-    switch (resource) {
-        case XCP_RESOURCE_PGM:
+    if (mode > UINT8(1)) {
+        Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
+        return;
+    }
+
+    if (mode == UINT8(0)) {
+        Xcp_State.seedRequested = UINT8(0);
+        Xcp_State.seedLength    = UINT8(0);
+        Xcp_State.seedOffset    = UINT8(0);
+        switch (resource) {
+            case XCP_RESOURCE_PGM:
     #if XCP_ENABLE_PGM_COMMANDS == XCP_OFF
-            Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
-            return;
+                Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
+                return;
     #else
-            break;
+                break;
     #endif /* XCP_ENABLE_PGM_COMMANDS */
-        case XCP_RESOURCE_STIM:
+            case XCP_RESOURCE_STIM:
 
     #if XCP_ENABLE_STIM == XCP_OFF
-            Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
-            return;
+                Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
+                return;
     #else
-            break;
+                break;
     #endif /* XCP_ENABLE_STIM */
-        case XCP_RESOURCE_DAQ:
+            case XCP_RESOURCE_DAQ:
 
     #if XCP_ENABLE_DAQ_COMMANDS == XCP_OFF
-            Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
-            return;
+                Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
+                return;
     #else
-            break;
+                break;
     #endif /* XCP_ENABLE_DAQ_COMMANDS */
-        case XCP_RESOURCE_CAL_PAG:
+            case XCP_RESOURCE_CAL_PAG:
 
     #if (XCP_ENABLE_CAL_COMMANDS == XCP_OFF) && (XCP_ENABLE_PAG_COMMANDS == XCP_OFF)
-            Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
-            return;
+                Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
+                return;
     #else
-            break;
+                break;
     #endif /* XCP_ENABLE_CAL_COMMANDS */
-        default:
-            Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
-            return;
-    }
+            default:
+                Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
+                return;
+        }
 
-    if (Xcp_IsProtected(resource)) {
-        Xcp_HookFunction_GetSeed(resource, &seed); /* User supplied callout. */
-        length = XCP_MIN(XCP_MAX_CTO - UINT16(2), seed.length);
-        XCP_ASSERT_LE(length, XCP_TRANSPORT_LAYER_CTO_BUFFER_SIZE - 2);
-        XcpUtl_MemCopy(dataOut + UINT16(2), seed.data, (uint32_t)length);
+        if (Xcp_IsProtected(resource)) {
+            if (!Xcp_HookFunction_GetSeed(resource, &seed) || (seed.length == UINT8(0)) || (seed.data == XCP_NULL)) {
+                Xcp_ErrorResponse(UINT8(ERR_GENERIC));
+                return;
+            }
+            XcpUtl_MemCopy(Xcp_State.seedData, seed.data, (uint32_t)seed.length);
+            Xcp_State.seedLength    = seed.length;
+            Xcp_State.seedRequested = resource;
+        }
     } else {
-        /* Resource already unlocked. */
-        length = UINT8(0);
+        if ((Xcp_State.seedRequested == UINT8(0)) || (Xcp_State.seedOffset >= Xcp_State.seedLength)) {
+            Xcp_ErrorResponse(UINT8(ERR_SEQUENCE));
+            return;
+        }
     }
-    Xcp_State.seedRequested |= resource;
+    length = XCP_MIN(XCP_MAX_CTO - UINT16(2), Xcp_State.seedLength - Xcp_State.seedOffset);
+    XCP_ASSERT_LE(length, XCP_TRANSPORT_LAYER_CTO_BUFFER_SIZE - 2);
+    XcpUtl_MemCopy(dataOut + UINT16(2), Xcp_State.seedData + Xcp_State.seedOffset, (uint32_t)length);
     dataOut[0] = UINT8(ERR_SUCCESS);
-    dataOut[1] = length;
+    dataOut[1] = Xcp_State.seedLength - Xcp_State.seedOffset;
+    Xcp_State.seedOffset += length;
     #if XCP_ON_CAN_MAX_DLC_REQUIRED == XCP_ON
     Xcp_SetCtoOutLen(UINT16(XCP_MAX_CTO));
     #else
@@ -1715,7 +1735,7 @@ void Xcp_Unlock_Res(Xcp_PduType const * const pdu) {
     DBG_TRACE("UNLOCK [length: %u]\n\r", length);
 
     XCP_ASSERT_PGM_IDLE();
-    if (Xcp_State.seedRequested == UINT8(0)) {
+    if ((Xcp_State.seedRequested == UINT8(0)) || (Xcp_State.seedOffset != Xcp_State.seedLength)) {
         Xcp_ErrorResponse(UINT8(ERR_SEQUENCE));
         return;
     }
@@ -1736,6 +1756,8 @@ void Xcp_Unlock_Res(Xcp_PduType const * const pdu) {
         Xcp_Disconnect();
     }
     Xcp_State.seedRequested = UINT8(0x00);
+    Xcp_State.seedLength    = UINT8(0);
+    Xcp_State.seedOffset    = UINT8(0);
 }
 #endif /* XCP_ENABLE_UNLOCK */
 

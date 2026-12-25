@@ -100,6 +100,26 @@ if (BUILD_TESTING)
     endif ()
     add_test(NAME native_byte_order COMMAND test_byte_order)
 
+    add_executable(test_seed
+        test_seed.c
+        checksum_mocks.c
+        ../src/xcp.c
+        ../src/xcp_checksum.c
+        ../src/xcp_daq.c
+        ../src/xcp_util.c
+        ../flsemu/common.c
+        ../flsemu/flsemu_xcp.c
+        fls_mocks.c
+        xcp_mocks.c
+    )
+    target_include_directories(test_seed PRIVATE ${EXTENSION_INCS})
+    target_compile_definitions(test_seed PRIVATE XCP_BUILD_TYPE=XCP_DEBUG_BUILD XCP_BUILD_TESTS=1 XCP_TEST_SEED=1 XCP_MAX_CTO=8)
+    configure_test_target(test_seed)
+    if (MSVC)
+        target_compile_options(test_seed PRIVATE /wd4100 /wd4189 /wd4244 /wd4702)
+    endif ()
+    add_test(NAME seed_segmentation COMMAND test_seed)
+
     add_executable(test_eth_discovery test_eth_discovery.c)
     target_include_directories(test_eth_discovery PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}

@@ -1085,6 +1085,9 @@ extern "C" {
     #if XCP_ENABLE_RESOURCE_PROTECTION == XCP_ON
         uint8_t resourceProtection;
         uint8_t seedRequested;
+        uint8_t seedLength;
+        uint8_t seedOffset;
+        uint8_t seedData[255];
     #endif /* XCP_ENABLE_RESOURCE_PROTECTION */
         Xcp_MtaType mta;
     #if XCP_ENABLE_SLAVE_BLOCKMODE == XCP_ON
