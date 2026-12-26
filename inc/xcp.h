@@ -189,6 +189,18 @@ extern "C" {
         #error XCP_MAX_CTO must be <= 255
     #endif
 
+    #if XCP_ENABLE_RESUME_MODE == XCP_ON
+        #if XCP_ENABLE_SET_REQUEST == XCP_OFF
+            #error XCP_ENABLE_RESUME_MODE requires XCP_ENABLE_SET_REQUEST (SET_REQUEST carries the storage requests).
+        #endif /* XCP_ENABLE_SET_REQUEST */
+        #if XCP_ENABLE_DAQ_COMMANDS == XCP_OFF
+            #error XCP_ENABLE_RESUME_MODE requires XCP_ENABLE_DAQ_COMMANDS (RESUME stores DAQ configurations).
+        #endif /* XCP_ENABLE_DAQ_COMMANDS */
+        #if XCP_ENABLE_EVENT_PACKET_API == XCP_OFF
+            #error XCP_ENABLE_RESUME_MODE requires XCP_ENABLE_EVENT_PACKET_API (EV_RESUME_MODE is mandatory).
+        #endif /* XCP_ENABLE_EVENT_PACKET_API */
+    #endif     /* XCP_ENABLE_RESUME_MODE */
+
     #ifdef XCP_TRANSPORT_LAYER_LENGTH_SIZE
         #undef XCP_TRANSPORT_LAYER_LENGTH_SIZE
     #endif /* XCP_TRANSPORT_LAYER_LENGTH_SIZE */
@@ -336,6 +348,11 @@ extern "C" {
         #define XCP_DAQ_ENABLE_DYNAMIC_LISTS XCP_OFF
         #define XCP_DAQ_ENABLE_STATIC_LISTS  XCP_ON
     #endif /* XCP_DAQ_CONFIG_TYPE */
+
+    #if (XCP_ENABLE_RESUME_MODE == XCP_ON) &&                                                                                      \
+        ((XCP_DAQ_ENABLE_DYNAMIC_LISTS != XCP_ON) || (XCP_DAQ_ENABLE_PREDEFINED_LISTS == XCP_ON))
+        #error RESUME mode currently requires dynamic DAQ without predefined lists.
+    #endif
 
     #if XCP_DAQ_ENABLE_PREDEFINED_LISTS == XCP_ON
         #define XCP_MIN_DAQ XcpDaq_PredefinedListCount
@@ -510,10 +527,14 @@ extern "C" {
     /* DAQ List Modes. */
     #define XCP_DAQ_LIST_MODE_ALTERNATING UINT8(0x01)
     #define XCP_DAQ_LIST_MODE_DIRECTION   UINT8(0x02)
-    #define XCP_DAQ_LIST_MODE_TIMESTAMP   UINT8(0x10)
-    #define XCP_DAQ_LIST_MODE_PID_OFF     UINT8(0x20)
-    #define XCP_DAQ_LIST_MODE_SELECTED    UINT8(0x40)
-    #define XCP_DAQ_LIST_MODE_STARTED     UINT8(0x80)
+    /* Internal-only RESUME flag of a DAQ list. It is never taken from the
+     * SET_DAQ_LIST_MODE command; the slave sets it when processing
+     * SET_REQUEST(STORE_DAQ_REQ_RESUME) for the selected lists. */
+    #define XCP_DAQ_LIST_MODE_RESUME_INTERNAL UINT8(0x04)
+    #define XCP_DAQ_LIST_MODE_TIMESTAMP       UINT8(0x10)
+    #define XCP_DAQ_LIST_MODE_PID_OFF         UINT8(0x20)
+    #define XCP_DAQ_LIST_MODE_SELECTED        UINT8(0x40)
+    #define XCP_DAQ_LIST_MODE_STARTED         UINT8(0x80)
 
     /* DAQ Properties */
     #define XCP_DAQ_PROP_OVERLOAD_EVENT        UINT8(0x80)
@@ -1085,6 +1106,9 @@ extern "C" {
     #if XCP_ENABLE_RESOURCE_PROTECTION == XCP_ON
         uint8_t resourceProtection;
         uint8_t seedRequested;
+        uint8_t seedLength;
+        uint8_t seedOffset;
+        uint8_t seedData[255];
     #endif /* XCP_ENABLE_RESOURCE_PROTECTION */
         Xcp_MtaType mta;
     #if XCP_ENABLE_SLAVE_BLOCKMODE == XCP_ON
@@ -1105,8 +1129,50 @@ extern "C" {
 
     typedef enum tagXcp_ConnectionStateType {
         XCP_DISCONNECTED = 0,
-        XCP_CONNECTED    = 1
+        XCP_CONNECTED    = 1,
+        XCP_RESUME       = 2
     } Xcp_ConnectionStateType;
+
+    /*
+     ** XCP slave state machine (ASAM MCD-1 XCP 1.5.0, section 4.1.7).
+     **
+     ** The slave has three operational states: DISCONNECTED, CONNECTED and
+     ** RESUME. The initial START node is not a persistent state; the slave
+     ** selects its initial operational state at startup (RESUME only when a
+     ** stored configuration intended for RESUME mode exists).
+     */
+    typedef enum tagXcpSm_StateType {
+        XCP_SM_DISCONNECTED = 0,
+        XCP_SM_CONNECTED    = 1,
+        XCP_SM_RESUME       = 2
+    } XcpSm_StateType;
+
+    typedef enum tagXcpSm_EventType {
+        XCP_SM_EVENT_CONNECT,
+        XCP_SM_EVENT_DISCONNECT,
+        XCP_SM_EVENT_COMMAND,
+        XCP_SM_EVENT_ERROR
+    } XcpSm_EventType;
+
+    typedef enum tagXcpSm_SeverityType {
+        XCP_SM_SEVERITY_INFORMATION = 0, /* S0: no state change */
+        XCP_SM_SEVERITY_WARNING     = 1, /* S1: no state change */
+        XCP_SM_SEVERITY_ERROR       = 2, /* S2: no state change */
+        XCP_SM_SEVERITY_FATAL       = 3  /* S3: forces DISCONNECTED */
+    } XcpSm_SeverityType;
+
+    typedef struct tagXcpSm_TransitionResultType {
+        XcpSm_StateType previous;
+        XcpSm_StateType current;
+        bool            accepted;
+        bool            changed;
+    } XcpSm_TransitionResultType;
+
+    void XcpSm_Init(bool resumeEnabled);
+
+    XcpSm_StateType XcpSm_GetState(void);
+
+    XcpSm_TransitionResultType XcpSm_Dispatch(XcpSm_EventType event, XcpSm_SeverityType severity);
 
     typedef enum tagXcp_SlaveAccessType {
         XCP_ACC_PGM = 0x40,
@@ -1328,6 +1394,10 @@ extern "C" {
         XcpDaq_ListIntegerType daqListNumber, XcpDaq_ODTIntegerType odtNumber, XcpDaq_ODTEntryIntegerType odtEntryNumber
     );
 
+    XcpDaq_ODTEntryType XcpDaq_GetOdtEntryValues(
+        XcpDaq_ListIntegerType daqListNumber, XcpDaq_ODTIntegerType odtNumber, XcpDaq_ODTEntryIntegerType odtEntryNumber
+    );
+
     bool XcpDaq_ValidateConfiguration(void);
 
     bool XcpDaq_ValidateList(XcpDaq_ListIntegerType daqListNumber);
@@ -1337,6 +1407,14 @@ extern "C" {
     );
 
     void XcpDaq_AddEventChannel(XcpDaq_ListIntegerType daqListNumber, uint16_t eventChannelNumber);
+
+    void XcpDaq_SetListResume(XcpDaq_ListIntegerType daqListNumber, bool resume);
+
+    void XcpDaq_ClearListSelected(XcpDaq_ListIntegerType daqListNumber);
+
+    bool XcpDaq_GetCurrentListMode(XcpDaq_ListIntegerType daqListNumber, uint8_t *currentMode);
+
+    bool XcpDaq_GetEventChannelForList(XcpDaq_ListIntegerType daqListNumber, uint16_t *eventChannelNumber);
 
     void XcpDaq_CopyMemory(void *dst, void const *src, uint32_t len);
 
@@ -1379,6 +1457,60 @@ extern "C" {
 
     void XcpDaq_GetPackedMode(XcpDaq_ListIntegerType daqListNumber, uint8_t *packedMode, uint8_t *tsMode, uint16_t *sampleCount);
         #endif /* XCP_DAQ_ENABLE_PACKED_MODE */
+
+        #if XCP_ENABLE_RESUME_MODE == XCP_ON
+    /*
+     ** RESUME mode / persistent DAQ configuration (ASAM MCD-1 XCP 1.5.0,
+     ** sections 4.1.7 and 5.3).
+     **
+     ** There is no generic persistence mechanism at this level. The target
+     ** (application) supplies the non-volatile storage through the
+     ** Xcp_HookFunction_Persistence_* hooks: Flash/EEPROM with the
+     ** hardware-specific driver, or the Flash/EEPROM emulator (flsemu) on
+     ** desktop platforms. The backend stores and returns opaque record
+     ** blobs; the core owns the record format and its validation.
+     */
+    bool Xcp_HookFunction_Persistence_HasConfiguration(uint16_t *sessionConfigurationId);
+
+    uint32_t Xcp_HookFunction_Persistence_ReadConfiguration(uint8_t *buffer, uint32_t capacity);
+
+    bool Xcp_HookFunction_Persistence_WriteConfiguration(uint8_t const *buffer, uint32_t length);
+
+    /* Inspects a stored record (core record format) for persistence
+     * backends: returns true for a valid, non-tombstone record and
+     * returns the RESUME flag, the Session Configuration ID, and the
+     * total record length. The payload checksum is not verified here;
+     * the core validates it at startup. */
+    bool XcpResume_InspectRecord(
+        uint8_t const *record, uint32_t recordAreaSize, bool *resumeConfiguration, uint16_t *sessionConfigurationId,
+        uint32_t *recordLength
+    );
+
+    /* Startup: detect and restore a stored configuration; select the
+     * initial state (RESUME only for a stored RESUME configuration). */
+    void XcpResume_Init(void);
+
+    bool XcpResume_IsResumeMode(void);
+
+    uint16_t XcpResume_GetSessionConfigurationId(void);
+
+    bool XcpResume_IsTransferActive(void);
+
+    bool XcpResume_IsTransferBlocked(void);
+
+    void XcpResume_StopTransfer(void);
+
+    /* The transport (or application) signals that the physical communication
+     * channel is operational; automatic transfer must not begin before. */
+    void XcpResume_SetTransportReady(bool ready);
+
+    /* SET_REQUEST processing: store or clear the selected DAQ configuration. */
+    Xcp_ReturnType XcpResume_StoreDaqConfiguration(uint8_t requestMode, uint16_t sessionConfigurationId);
+
+    /* EV_RESUME_MODE with Session Configuration ID (and timestamp when
+     * TIMESTAMP_SUPPORTED is advertised). */
+    void XcpResume_SendResumeModeEvent(void);
+        #endif /* XCP_ENABLE_RESUME_MODE */
 
         /*
          **  Predefined DAQ constants.

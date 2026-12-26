@@ -42,6 +42,8 @@ set(SOURCES
         ../../src/xcp.c
         ../../src/xcp_checksum.c
         ../../src/xcp_daq.c
+        ../../src/xcp_state_machine.c
+        ../../src/xcp_resume.c
         ../../src/xcp_util.c
         ../../src/xcp_timecorr.c
         ../../src/tl/xcp_tl_timeout.c

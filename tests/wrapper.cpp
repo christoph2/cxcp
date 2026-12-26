@@ -18,6 +18,10 @@ extern "C" {
     char*    cxcp_test_data_end();
     uint16_t XcpTl_GetLastSend(uint8_t* buf, uint16_t max_len);
     void     XcpTl_ResetLastSend(void);
+#if XCP_ENABLE_RESUME_MODE == XCP_ON
+    void     MockPersistence_Reset(void);
+    uint32_t MockPersistence_GetRecordLen(void);
+#endif
 }
 
 namespace py = pybind11;
@@ -143,17 +147,10 @@ auto calculate_checksum(py::bytes data, Xcp_ChecksumType initial, bool first) ->
     );
 }
 
-auto dispatch_command(py::bytes request) -> std::tuple<std::uint16_t, std::uint16_t, py::bytes> {
-    const std::string         request_bytes = request;
-    std::vector<std::uint8_t> request_vec(request_bytes.begin(), request_bytes.end());
-    Xcp_PduType               pdu{ static_cast<uint16_t>(request_vec.size()), request_vec.data() };
-    std::array<uint8_t, 256>  buffer{};
-
-    XcpTl_ResetLastSend();
-    Xcp_DispatchCommand(&pdu);
-
-    const auto            captured_len   = XcpTl_GetLastSend(buffer.data(), static_cast<uint16_t>(buffer.size()));
-    constexpr std::size_t payload_offset = XCP_TRANSPORT_LAYER_BUFFER_OFFSET;
+auto capture_last_send() -> std::tuple<std::uint16_t, std::uint16_t, py::bytes> {
+    std::array<uint8_t, 256> buffer{};
+    const auto               captured_len   = XcpTl_GetLastSend(buffer.data(), static_cast<uint16_t>(buffer.size()));
+    constexpr std::size_t    payload_offset = XCP_TRANSPORT_LAYER_BUFFER_OFFSET;
 
     if (captured_len < payload_offset) {
         return std::make_tuple(0, 0, py::bytes());
@@ -182,6 +179,17 @@ auto dispatch_command(py::bytes request) -> std::tuple<std::uint16_t, std::uint1
     return std::make_tuple(
         payload_len, counter, py::bytes(reinterpret_cast<const char*>(buffer.data() + payload_offset), copy_len)
     );
+}
+
+auto dispatch_command(py::bytes request) -> std::tuple<std::uint16_t, std::uint16_t, py::bytes> {
+    const std::string         request_bytes = request;
+    std::vector<std::uint8_t> request_vec(request_bytes.begin(), request_bytes.end());
+    Xcp_PduType               pdu{ static_cast<uint16_t>(request_vec.size()), request_vec.data() };
+
+    XcpTl_ResetLastSend();
+    Xcp_DispatchCommand(&pdu);
+
+    return capture_last_send();
 }
 
 struct QueueInfo {
@@ -234,6 +242,16 @@ struct MemoryInfo {
 
 PYBIND11_MODULE(cxcp, m) {
     m.def("xcp_init", &Xcp_Init);
+    m.def("xcp_tl_reset_last_send", &XcpTl_ResetLastSend);
+    m.def("xcp_tl_get_last_payload", &capture_last_send);
+#if XCP_ENABLE_RESUME_MODE == XCP_ON
+    m.def("xcp_resume_set_transport_ready", &XcpResume_SetTransportReady);
+    m.def("xcp_resume_get_session_config_id", &XcpResume_GetSessionConfigurationId);
+    m.def("xcp_resume_is_transfer_active", &XcpResume_IsTransferActive);
+    m.def("xcp_resume_is_resume_mode", &XcpResume_IsResumeMode);
+    m.def("mock_persistence_reset", &MockPersistence_Reset);
+    m.def("mock_persistence_get_record_len", &MockPersistence_GetRecordLen);
+#endif
     m.def("xcpdaq_init", &XcpDaq_Init);
     m.def("xcpdaq_free", &XcpDaq_Free);
     m.def("xcpdaq_alloc", &XcpDaq_Alloc);
@@ -314,6 +332,7 @@ PYBIND11_MODULE(cxcp, m) {
     pybind11::enum_<tagXcp_ConnectionStateType>(m, "Xcp_ConnectionStateType")
         .value("XCP_DISCONNECTED", tagXcp_ConnectionStateType::XCP_DISCONNECTED)
         .value("XCP_CONNECTED", tagXcp_ConnectionStateType::XCP_CONNECTED)
+        .value("XCP_RESUME", tagXcp_ConnectionStateType::XCP_RESUME)
         .export_values();
 
     pybind11::enum_<tagXcpDaq_EntityKindType>(m, "XcpDaq_EntityKindType")

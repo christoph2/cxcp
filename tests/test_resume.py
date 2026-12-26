@@ -11,6 +11,8 @@ observable (state transitions, SET_REQUEST, GET_STATUS, events, DTO
 transfer) goes through the wire via dispatch_command().
 """
 
+import sys
+
 import pytest
 
 from cxcp import (
@@ -74,6 +76,13 @@ ERR_SEQUENCE = 0x29
 ERR_OUT_OF_RANGE = 0x22
 
 
+def _word(value):
+    return value.to_bytes(2, sys.byteorder)
+
+
+DAQ_DATA = _word(0x1234) + b"\x00\x00"
+
+
 def _reset_slave():
     """Simulate a cold slave: empty non-volatile storage, clean TX capture."""
     mock_persistence_reset()
@@ -89,7 +98,7 @@ def _connect():
 def _write_test_data(memory):
     """Put known bytes (0x34, 0x12) at test memory offset 0 via MODIFY_BITS."""
     xcp_set_mta(memory.absolute_address(0))
-    _, _, response = dispatch_command(b"\xEC\x00\xFF\xFF\x34\x12")
+    _, _, response = dispatch_command(b"\xEC\x00\xFF\xFF" + _word(0x1234))
     assert response[:1] == b"\xFF"
 
 
@@ -113,7 +122,7 @@ def _configure_single_daq_list_selected():
 
 def _store(request_mode, session_id=SESSION_ID):
     _, _, response = dispatch_command(
-        bytes((SET_REQUEST, request_mode, session_id & 0xFF, (session_id >> 8) & 0xFF))
+        bytes((SET_REQUEST, request_mode)) + _word(session_id)
     )
     return response
 
@@ -164,9 +173,13 @@ def test_startup_with_resume_configuration_enters_resume():
     assert xcp_resume_is_resume_mode() is True
     assert xcp_resume_get_session_config_id() == SESSION_ID
 
-    # RESUME-006/007: EV_RESUME_MODE with packet ID 0xFD, event code 0x00
-    # and the Session Configuration ID (little-endian).
-    assert _last_payload() == bytes((0xFD, 0x00, SESSION_ID & 0xFF, (SESSION_ID >> 8) & 0xFF))
+    # EV_RESUME_MODE is sent once the transport is ready.
+    assert _last_payload() == b""
+    xcp_resume_set_transport_ready(True)
+    assert _last_payload() == b"\xFD\x00" + _word(SESSION_ID)
+    xcp_tl_reset_last_send()
+    xcp_resume_set_transport_ready(True)
+    assert _last_payload() == b""
 
     # STATE-007: ordinary commands are ignored in RESUME.
     _, _, response = dispatch_command(bytes((GET_STATUS,)))
@@ -209,7 +222,7 @@ def test_connect_during_resume_preserves_dto_transfer():
 
     # Automatic DAQ transfer: PID 0 + the 4-byte ODT entry.
     xcpdaq_trigger_event(0)
-    assert _last_payload() == bytes((0x00, 0x34, 0x12, 0x00, 0x00))
+    assert _last_payload() == b"\x00" + DAQ_DATA
 
     # CONNECT during RESUME acknowledges and transitions to CONNECTED...
     _, _, response = dispatch_command(bytes((CONNECT, 0x00)))
@@ -218,13 +231,72 @@ def test_connect_during_resume_preserves_dto_transfer():
 
     # ...while the running DTO transfer is preserved (STATE-008).
     xcpdaq_trigger_event(0)
-    assert _last_payload() == bytes((0x00, 0x34, 0x12, 0x00, 0x00))
+    assert _last_payload() == b"\x00" + DAQ_DATA
 
     # Auto-restored lists report RESUME=1 and RUNNING=1 (RESUME-009, 14.2).
     _, _, response = dispatch_command(bytes((GET_DAQ_LIST_MODE, 0x00, 0x00, 0x00)))
     assert response[:1] == b"\xFF"
     assert response[1] & DAQ_LIST_MODE_RESUME
     assert response[1] & DAQ_LIST_MODE_RUNNING
+
+
+def test_connect_before_transport_ready_does_not_start_automatic_transfer():
+    _reset_slave()
+    _resume_startup()
+    dispatch_command(bytes((CONNECT, 0x00)))
+    xcp_tl_reset_last_send()
+    xcpdaq_trigger_event(0)
+    assert _last_payload() == b""
+
+    xcp_resume_set_transport_ready(True)
+    xcpdaq_trigger_event(0)
+    assert _last_payload() == b"\x00" + DAQ_DATA
+
+
+def test_multiple_selected_lists_survive_restart():
+    _reset_slave()
+    _connect()
+    memory = MemoryInfo()
+    _write_test_data(memory)
+    assert xcpdaq_free() == ERR_SUCCESS
+    assert xcpdaq_alloc(2) == ERR_SUCCESS
+    for list_number in range(2):
+        assert xcpdaq_alloc_odt(list_number, 1) == ERR_SUCCESS
+    for list_number in range(2):
+        assert xcpdaq_alloc_odt_entry(list_number, 0, 1) == ERR_SUCCESS
+        xcpdaq_set_pointer(list_number, 0, 0)
+        xcpdaq_write_entry(0, 4, 0, memory.absolute_address(0))
+        xcpdaq_set_list_mode(list_number, 0, list_number, 1, 0)
+        _, _, response = dispatch_command(bytes((START_STOP_DAQ_LIST, 2)) + _word(list_number))
+        assert response[:1] == b"\xff"
+
+    assert _store(STORE_DAQ_REQ_RESUME)[:1] == b"\xff"
+    xcp_init()
+    assert Xcp_GetConnectionState() == Xcp_ConnectionStateType.XCP_RESUME
+    _, list_count, _ = get_daq_counts()
+    assert list_count == 2
+    xcp_resume_set_transport_ready(True)
+    for list_number in range(2):
+        xcpdaq_trigger_event(list_number)
+        assert _last_payload() == bytes((list_number,)) + DAQ_DATA
+
+
+def test_store_rejects_selection_that_would_renumber_lists():
+    _reset_slave()
+    _connect()
+    memory = MemoryInfo()
+    assert xcpdaq_free() == ERR_SUCCESS
+    assert xcpdaq_alloc(2) == ERR_SUCCESS
+    for list_number in range(2):
+        assert xcpdaq_alloc_odt(list_number, 1) == ERR_SUCCESS
+    for list_number in range(2):
+        assert xcpdaq_alloc_odt_entry(list_number, 0, 1) == ERR_SUCCESS
+        xcpdaq_set_pointer(list_number, 0, 0)
+        xcpdaq_write_entry(0, 4, 0, memory.absolute_address(0))
+        xcpdaq_set_list_mode(list_number, 0, list_number, 1, 0)
+    _, _, response = dispatch_command(bytes((START_STOP_DAQ_LIST, 2)) + _word(1))
+    assert response[:1] == b"\xff"
+    assert _store(STORE_DAQ_REQ_RESUME)[:2] == bytes((0xfe, ERR_SEQUENCE))
 
 
 # ---------------------------------------------------------------------------
@@ -252,7 +324,7 @@ def test_store_no_resume_restores_configuration_without_autostart():
     # GET_STATUS returns the stored Session Configuration ID.
     _, _, response = dispatch_command(bytes((GET_STATUS,)))
     assert response[:1] == b"\xFF"
-    assert response[4] | (response[5] << 8) == 0xABCD
+    assert int.from_bytes(response[4:6], sys.byteorder) == 0xABCD
     assert not response[1] & SESSION_STATUS_DAQ_RUNNING
 
     # The configuration was restored (no need to repeat the DAQ setup)...
@@ -272,7 +344,7 @@ def test_store_no_resume_restores_configuration_without_autostart():
     assert response[1] & SESSION_STATUS_DAQ_RUNNING
 
     xcpdaq_trigger_event(0)
-    assert _last_payload() == bytes((0x00, 0x34, 0x12, 0x00, 0x00))
+    assert _last_payload() == b"\x00" + DAQ_DATA
 
 
 # ---------------------------------------------------------------------------
@@ -297,7 +369,7 @@ def test_disconnect_keeps_persistent_configuration():
     _, _, response = dispatch_command(bytes((CONNECT, 0x00)))
     assert response[:1] == b"\xFF"
     _, _, response = dispatch_command(bytes((GET_STATUS,)))
-    assert response[4] | (response[5] << 8) == SESSION_ID
+    assert int.from_bytes(response[4:6], sys.byteorder) == SESSION_ID
     assert not response[1] & SESSION_STATUS_DAQ_RUNNING
 
     # Restart enters RESUME again (the record was not erased).
@@ -320,7 +392,7 @@ def test_clear_daq_req_removes_stored_configuration():
 
     dispatch_command(bytes((CONNECT, 0x00)))
     _, _, response = dispatch_command(bytes((GET_STATUS,)))
-    assert response[4] | (response[5] << 8) == 0
+    assert int.from_bytes(response[4:6], sys.byteorder) == 0
 
 
 def test_nonfatal_error_keeps_connected_state():
@@ -330,7 +402,7 @@ def test_nonfatal_error_keeps_connected_state():
     # An S2 error (ERR_OUT_OF_RANGE) does not change the top-level state
     # (STATE-010); the session stays operational. GET_DAQ_LIST_MODE:
     # reserved byte + DAQ list number (word).
-    _, _, response = dispatch_command(bytes((GET_DAQ_LIST_MODE, 0x00, 0x05, 0x00)))
+    _, _, response = dispatch_command(bytes((GET_DAQ_LIST_MODE, 0x00)) + _word(5))
     assert response[:2] == bytes((0xFE, ERR_OUT_OF_RANGE))
     assert Xcp_GetConnectionState() == Xcp_ConnectionStateType.XCP_CONNECTED
 

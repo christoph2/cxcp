@@ -496,6 +496,18 @@
   },
   {
     "type": "bool",
+    "name": "XCP_ENABLE_RESUME_MODE",
+    "default": false,
+    "group": "cmd_daq"
+  },
+  {
+    "type": "int",
+    "name": "XCP_RESUME_STORAGE_BUFFER_SIZE",
+    "default": "512",
+    "group": "cmd_daq"
+  },
+  {
+    "type": "bool",
     "name": "XCP_ENABLE_GET_DAQ_CLOCK",
     "default": true,
     "group": "cmd_daq"

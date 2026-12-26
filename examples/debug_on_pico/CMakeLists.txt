@@ -44,6 +44,8 @@ set(SOURCES
         ../../src/xcp.c
         ../../src/xcp_checksum.c
         ../../src/xcp_daq.c
+        ../../src/xcp_state_machine.c
+        ../../src/xcp_resume.c
         ../../src/xcp_util.c
         ../../src/hw/pico/hw.c
         ../../src/tl/sxi/pico_cdc.c

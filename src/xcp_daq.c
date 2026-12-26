@@ -425,6 +425,79 @@ XcpDaq_ListConfigurationType const *XcpDaq_GetListConfiguration(XcpDaq_ListInteg
 #endif
 }
 
+/*
+ * Sync helpers for dynamic DAQ lists.
+ *
+ * XcpDaq_GetListState() hands out the scratch state XcpDaq_ListState (the
+ * predefined lists use their own state array). For dynamic lists the DAQ
+ * entity is the per-list storage: the scratch state mirrors the
+ * configuration fields from the entity on read, and writers commit the
+ * configuration fields back. Runtime fields (prescaler counter, packed
+ * collection buffers) stay scratch-only.
+ */
+#if XCP_DAQ_ENABLE_DYNAMIC_LISTS == XCP_ON
+
+XCP_STATIC void XcpDaq_SyncListStateFromEntity(XcpDaq_ListIntegerType daqListNumber) {
+    XcpDaq_DynamicListType const *dl;
+
+    #if (XCP_DAQ_ENABLE_DYNAMIC_LISTS == XCP_ON) && (XCP_DAQ_ENABLE_PREDEFINED_LISTS == XCP_ON)
+    if (daqListNumber < XcpDaq_PredefinedListCount) {
+        return; /* Predefined lists use XcpDaq_PredefinedListsState. */
+    }
+    #endif /* XCP_DAQ_ENABLE_PREDEFINED_LISTS */
+
+    if (daqListNumber >= XcpDaq_ListCount) {
+        return;
+    }
+    dl                    = &XcpDaq_Entities[daqListNumber].entity.daqList;
+    XcpDaq_ListState.mode = dl->mode;
+    #if XCP_DAQ_ENABLE_PRESCALER == XCP_ON
+    XcpDaq_ListState.prescaler = dl->prescaler;
+    #endif /* XCP_DAQ_ENABLE_PRESCALER */
+    #if XCP_DAQ_ENABLE_PACKED_MODE == XCP_ON
+    XcpDaq_ListState.packed_mode         = dl->packed_mode;
+    XcpDaq_ListState.packed_ts_mode      = dl->packed_ts_mode;
+    XcpDaq_ListState.packed_sample_count = dl->packed_sample_count;
+    #endif /* XCP_DAQ_ENABLE_PACKED_MODE */
+}
+
+XCP_STATIC void XcpDaq_CommitListStateToEntity(XcpDaq_ListIntegerType daqListNumber) {
+    XcpDaq_DynamicListType *dl;
+
+    #if (XCP_DAQ_ENABLE_DYNAMIC_LISTS == XCP_ON) && (XCP_DAQ_ENABLE_PREDEFINED_LISTS == XCP_ON)
+    if (daqListNumber < XcpDaq_PredefinedListCount) {
+        return; /* Predefined lists use XcpDaq_PredefinedListsState. */
+    }
+    #endif /* XCP_DAQ_ENABLE_PREDEFINED_LISTS */
+
+    if (daqListNumber >= XcpDaq_ListCount) {
+        return;
+    }
+    dl       = &XcpDaq_Entities[daqListNumber].entity.daqList;
+    dl->mode = XcpDaq_ListState.mode;
+    #if XCP_DAQ_ENABLE_PRESCALER == XCP_ON
+    dl->prescaler = XcpDaq_ListState.prescaler;
+    #endif /* XCP_DAQ_ENABLE_PRESCALER */
+    #if XCP_DAQ_ENABLE_PACKED_MODE == XCP_ON
+    dl->packed_mode         = XcpDaq_ListState.packed_mode;
+    dl->packed_ts_mode      = XcpDaq_ListState.packed_ts_mode;
+    dl->packed_sample_count = XcpDaq_ListState.packed_sample_count;
+    #endif /* XCP_DAQ_ENABLE_PACKED_MODE */
+}
+
+#else /* XCP_DAQ_ENABLE_DYNAMIC_LISTS */
+
+/* Predefined-only configurations keep their state in XcpDaq_PredefinedListsState. */
+XCP_STATIC void XcpDaq_SyncListStateFromEntity(XcpDaq_ListIntegerType daqListNumber) {
+    (void)daqListNumber;
+}
+
+XCP_STATIC void XcpDaq_CommitListStateToEntity(XcpDaq_ListIntegerType daqListNumber) {
+    (void)daqListNumber;
+}
+
+#endif /* XCP_DAQ_ENABLE_DYNAMIC_LISTS */
+
 XcpDaq_ListStateType *XcpDaq_GetListState(XcpDaq_ListIntegerType daqListNumber) {
 #if XCP_DAQ_ENABLE_DYNAMIC_LISTS == XCP_ON
 
@@ -433,6 +506,7 @@ XcpDaq_ListStateType *XcpDaq_GetListState(XcpDaq_ListIntegerType daqListNumber) 
     /* printf("XcpDaq_GetListState() number: %u\n", daqListNumber); */
 #if (XCP_DAQ_ENABLE_DYNAMIC_LISTS == XCP_ON) && (XCP_DAQ_ENABLE_PREDEFINED_LISTS == XCP_OFF)
     /* Dynamic DAQs only */
+    XcpDaq_SyncListStateFromEntity(daqListNumber);
     return &XcpDaq_ListState;
 
 #elif (XCP_DAQ_ENABLE_DYNAMIC_LISTS == XCP_OFF) && (XCP_DAQ_ENABLE_PREDEFINED_LISTS == XCP_ON)
@@ -441,9 +515,7 @@ XcpDaq_ListStateType *XcpDaq_GetListState(XcpDaq_ListIntegerType daqListNumber) 
 #elif (XCP_DAQ_ENABLE_DYNAMIC_LISTS == XCP_ON) && (XCP_DAQ_ENABLE_PREDEFINED_LISTS == XCP_ON)
     /* Dynamic and predefined DAQs */
     if (daqListNumber >= XcpDaq_PredefinedListCount) {
-        XcpDaq_DynamicListType *dl = &XcpDaq_Entities[daqListNumber].entity.daqList;
-
-        XcpDaq_ListState.mode = dl->mode;
+        XcpDaq_SyncListStateFromEntity(daqListNumber);
 
         return &XcpDaq_ListState;
     } else {
@@ -468,6 +540,96 @@ void XcpDaq_SetListMode(
 #if XCP_DAQ_ENABLE_PRESCALER == XCP_ON
     entry->prescaler = prescaler;
 #endif /* XCP_DAQ_ENABLE_PRESCALER */
+
+    XcpDaq_CommitListStateToEntity(daqListNumber);
+}
+
+/*
+ * Sets or clears the internal RESUME flag of a DAQ list. The flag is never
+ * taken from the SET_DAQ_LIST_MODE command; the slave sets it when
+ * processing SET_REQUEST(STORE_DAQ_REQ_RESUME) for the selected lists.
+ */
+void XcpDaq_SetListResume(XcpDaq_ListIntegerType daqListNumber, bool resume) {
+    XcpDaq_ListStateType *entry = XcpDaq_GetListState(daqListNumber);
+
+    if (entry == XCP_NULL) {
+        return;
+    }
+    entry->mode = XcpUtl_SetResetBit8(
+        entry->mode, (resume == (bool)XCP_TRUE) ? XCP_DAQ_LIST_MODE_RESUME_INTERNAL : UINT8(0), XCP_DAQ_LIST_MODE_RESUME_INTERNAL
+    );
+    XcpDaq_CommitListStateToEntity(daqListNumber);
+}
+
+/* Clears the SELECTED flag of a DAQ list once START_STOP_SYNCH or
+ * SET_REQUEST referring to it has been acknowledged. */
+void XcpDaq_ClearListSelected(XcpDaq_ListIntegerType daqListNumber) {
+    XcpDaq_ListStateType *entry = XcpDaq_GetListState(daqListNumber);
+
+    if (entry == XCP_NULL) {
+        return;
+    }
+    entry->mode &= (uint8_t)~XCP_DAQ_LIST_MODE_SELECTED;
+    XcpDaq_CommitListStateToEntity(daqListNumber);
+}
+
+/*
+ * Maps the internal DAQ list mode to the GET_DAQ_LIST_MODE response bits.
+ * The input mode bits (SET_DAQ_LIST_MODE) and the reported current-list-mode
+ * bits use different assignments; RESUME, RUNNING and SELECTED must remain
+ * distinguishable.
+ */
+bool XcpDaq_GetCurrentListMode(XcpDaq_ListIntegerType daqListNumber, uint8_t *currentMode) {
+    XcpDaq_ListStateType *entry;
+    uint8_t               mode = UINT8(0);
+
+    if ((currentMode == XCP_NULL) || (daqListNumber >= XcpDaq_GetListCount())) {
+        return XCP_FALSE;
+    }
+    entry = XcpDaq_GetListState(daqListNumber);
+    if ((entry->mode & XCP_DAQ_LIST_MODE_RESUME_INTERNAL) != UINT8(0)) {
+        mode |= DAQ_CURRENT_LIST_MODE_RESUME;
+    }
+    if ((entry->mode & XCP_DAQ_LIST_MODE_STARTED) != UINT8(0)) {
+        mode |= DAQ_CURRENT_LIST_MODE_RUNNING;
+    }
+    if ((entry->mode & XCP_DAQ_LIST_MODE_PID_OFF) != UINT8(0)) {
+        mode |= DAQ_CURRENT_LIST_MODE_PID_OFF;
+    }
+    if ((entry->mode & XCP_DAQ_LIST_MODE_TIMESTAMP) != UINT8(0)) {
+        mode |= DAQ_CURRENT_LIST_MODE_TIMESTAMP;
+    }
+    if ((entry->mode & XCP_DAQ_LIST_MODE_DIRECTION) != UINT8(0)) {
+        mode |= DAQ_CURRENT_LIST_MODE_DIRECTION;
+    }
+    if ((entry->mode & XCP_DAQ_LIST_MODE_SELECTED) != UINT8(0)) {
+        mode |= DAQ_CURRENT_LIST_MODE_SELECTED;
+    }
+    *currentMode = mode;
+    return XCP_TRUE;
+}
+
+/* Returns the event channel a DAQ list is mapped to (XcpDaq_ListForEvent
+ * stores listNumber + 1; 0 means "no list mapped"). */
+bool XcpDaq_GetEventChannelForList(XcpDaq_ListIntegerType daqListNumber, uint16_t *eventChannelNumber) {
+#if XCP_DAQ_ENABLE_MULTIPLE_DAQ_LISTS_PER_EVENT == XCP_OFF
+    uint8_t eventChannel;
+
+    if (eventChannelNumber == XCP_NULL) {
+        return XCP_FALSE;
+    }
+    for (eventChannel = UINT8(0); eventChannel < UINT8(XCP_DAQ_MAX_EVENT_CHANNEL); ++eventChannel) {
+        if (XcpDaq_ListForEvent[eventChannel] == (uint8_t)(daqListNumber + UINT8(1))) {
+            *eventChannelNumber = (uint16_t)eventChannel;
+            return XCP_TRUE;
+        }
+    }
+    return XCP_FALSE;
+#else
+    (void)daqListNumber;
+    (void)eventChannelNumber;
+    return XCP_FALSE; /* Multiple lists per event are not supported. */
+#endif /* XCP_DAQ_ENABLE_MULTIPLE_DAQ_LISTS_PER_EVENT */
 }
 
 void XcpDaq_SetPointer(
@@ -645,8 +807,10 @@ XcpDaq_EventType const *XcpDaq_GetEventConfiguration(uint16_t eventChannelNumber
 
 void XcpDaq_AddEventChannel(XcpDaq_ListIntegerType daqListNumber, uint16_t eventChannelNumber) {
 #if XCP_DAQ_ENABLE_MULTIPLE_DAQ_LISTS_PER_EVENT == XCP_OFF
-    if (eventChannelNumber < UINT8(XCP_DAQ_MAX_EVENT_CHANNEL)) {
-        XcpDaq_ListForEvent[eventChannelNumber] = daqListNumber;
+    /* Store listNumber + 1 so that 0 can mean "no list mapped"; an unused
+     * entry must not alias DAQ list 0. */
+    if ((eventChannelNumber < UINT8(XCP_DAQ_MAX_EVENT_CHANNEL)) && (daqListNumber < (XcpDaq_ListIntegerType)UINT8(254))) {
+        XcpDaq_ListForEvent[eventChannelNumber] = (uint8_t)(daqListNumber + UINT8(1));
     }
 #endif /* XCP_DAQ_ENABLE_MULTIPLE_DAQ_LISTS_PER_EVENT */
 }
@@ -708,6 +872,13 @@ void XcpDaq_TriggerEvent(uint8_t eventChannelNumber) {
 
     timestamp = XcpHw_GetTimerCounter();
 #endif /* XCP_DAQ_ENABLE_TIMESTAMPING || XCP_DAQ_ENABLE_PACKED_MODE */
+
+#if XCP_ENABLE_RESUME_MODE == XCP_ON
+    if (XcpResume_IsTransferBlocked()) {
+        return;
+    }
+#endif /* XCP_ENABLE_RESUME_MODE */
+
     state = Xcp_GetState();
     if (state->daqProcessor.state != XCP_DAQ_STATE_RUNNING) {
         return;
@@ -717,7 +888,10 @@ void XcpDaq_TriggerEvent(uint8_t eventChannelNumber) {
     }
 
 #if XCP_DAQ_ENABLE_MULTIPLE_DAQ_LISTS_PER_EVENT == XCP_OFF
-    daqListNumber = XcpDaq_ListForEvent[eventChannelNumber];
+    if (XcpDaq_ListForEvent[eventChannelNumber] == UINT8(0)) {
+        return; /* No DAQ list is mapped to this event channel. */
+    }
+    daqListNumber = (XcpDaq_ListIntegerType)(XcpDaq_ListForEvent[eventChannelNumber] - UINT8(1));
 #endif /* XCP_DAQ_ENABLE_MULTIPLE_DAQ_LISTS_PER_EVENT */
 
     /* Ensure DAQ list is started and handle prescaler if configured */
@@ -793,15 +967,15 @@ void XcpDaq_TriggerEvent(uint8_t eventChannelNumber) {
 
 #if XCP_DAQ_ENABLE_TIMESTAMPING == XCP_ON
         if ((odtIdx == (XcpDaq_ODTIntegerType)0) && (insert_timestamp == XCP_TRUE)) {
-            // TODO: check for sufficient space.
-            #if XCP_DAQ_TIMESTAMP_SIZE == 1
+    // TODO: check for sufficient space.
+    #if XCP_DAQ_TIMESTAMP_SIZE == 1
             data[offset] = (uint8_t)timestamp;
-            #elif XCP_DAQ_TIMESTAMP_SIZE == 2
-            data[offset] = Xcp_WordByte((uint16_t)timestamp, 0);
+    #elif XCP_DAQ_TIMESTAMP_SIZE == 2
+            data[offset]     = Xcp_WordByte((uint16_t)timestamp, 0);
             data[offset + 1] = Xcp_WordByte((uint16_t)timestamp, 1);
-            #else
+    #else
             XcpDaq_CopyMemory(&data[offset], (void *)&timestamp, XCP_DAQ_TIMESTAMP_SIZE);
-            #endif
+    #endif
             offset += XCP_DAQ_TIMESTAMP_SIZE;
         }
 #endif /* XCP_DAQ_ENABLE_TIMESTAMPING */
@@ -854,6 +1028,13 @@ void XcpDaq_GetProperties(uint8_t *properties) {
     *properties |= XCP_DAQ_PROP_PACKED_MODE_SUPPORTED;
 #endif /* XCP_DAQ_ENABLE_PACKED_MODE */
 
+#if XCP_ENABLE_RESUME_MODE == XCP_ON
+    /* RESUME_SUPPORTED is advertised separately from STORE_DAQ_SUPPORTED:
+     * persistent configuration storage and automatic power-up transfer are
+     * distinct capabilities. */
+    *properties |= XCP_DAQ_PROP_RESUME_SUPPORTED;
+#endif /* XCP_ENABLE_RESUME_MODE */
+
 #if (XCP_DAQ_CONFIG_TYPE == XCP_DAQ_CONFIG_TYPE_NONE) || (XCP_DAQ_CONFIG_TYPE == XCP_DAQ_CONFIG_TYPE_STATIC)
     *properties |= UINT8(XCP_DAQ_CONFIG_TYPE_STATIC);
 #elif XCP_DAQ_CONFIG_TYPE == XCP_DAQ_CONFIG_TYPE_DYNAMIC
@@ -890,6 +1071,7 @@ void XcpDaq_StopAllLists(void) {
 #if XCP_DAQ_ENABLE_PACKED_MODE == XCP_ON
             XcpDaq_ResetPackedCollection(listState);
 #endif
+            XcpDaq_CommitListStateToEntity(idx);
         }
     }
 }
@@ -912,6 +1094,7 @@ void XcpDaq_StartStopSingleList(XcpDaq_ListIntegerType daqListNumber, uint8_t mo
         /* Select DAQ list for synchronized start/stop */
         list_state->mode |= XCP_DAQ_LIST_MODE_SELECTED;
     }
+    XcpDaq_CommitListStateToEntity(daqListNumber);
 }
 
 void XcpDaq_StartStopSynch(uint8_t mode) {
@@ -1096,7 +1279,7 @@ XCP_STATIC bool XcpDaq_SendPackedDtos(
         #if XCP_DAQ_TIMESTAMP_SIZE == 1
             data[offset] = (uint8_t)dtoTimestamp;
         #elif XCP_DAQ_TIMESTAMP_SIZE == 2
-            data[offset] = Xcp_WordByte((uint16_t)dtoTimestamp, 0);
+            data[offset]     = Xcp_WordByte((uint16_t)dtoTimestamp, 0);
             data[offset + 1] = Xcp_WordByte((uint16_t)dtoTimestamp, 1);
         #else
             XcpDaq_CopyMemory(&data[offset], &dtoTimestamp, XCP_DAQ_TIMESTAMP_SIZE);
@@ -1177,6 +1360,7 @@ XCP_STATIC void XcpDaq_StartStopLists(XcpDaq_ListTransitionType transition) {
              * SET_REQUEST have been acknowledged.
              */
             entry->mode &= UINT8(~XCP_DAQ_LIST_MODE_SELECTED);
+            XcpDaq_CommitListStateToEntity(idx);
         }
     }
 }
@@ -1247,6 +1431,7 @@ void XcpDaq_SetPackedMode(XcpDaq_ListIntegerType daqListNumber, uint8_t packedMo
     listState->packed_ts_mode      = tsMode;
     listState->packed_sample_count = sampleCount;
     XcpDaq_ResetPackedCollection(listState);
+    XcpDaq_CommitListStateToEntity(daqListNumber);
 }
 
 void XcpDaq_GetPackedMode(XcpDaq_ListIntegerType daqListNumber, uint8_t *packedMode, uint8_t *tsMode, uint16_t *sampleCount) {

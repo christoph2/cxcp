@@ -87,6 +87,14 @@
     #ifndef XCP_RESUME_STORAGE_BUFFER_SIZE
         #define XCP_RESUME_STORAGE_BUFFER_SIZE (512)
     #endif
+    #if XCP_RESUME_STORAGE_BUFFER_SIZE < 16
+        #error XCP_RESUME_STORAGE_BUFFER_SIZE must be at least 16 bytes.
+    #endif
+    #if (XCP_DAQ_ENABLE_TIMESTAMPING == XCP_ON) && (XCP_MAX_CTO < (4 + XCP_DAQ_TIMESTAMP_SIZE))
+        #error XCP_MAX_CTO is too small for EV_RESUME_MODE.
+    #elif XCP_MAX_CTO < 4
+        #error XCP_MAX_CTO is too small for EV_RESUME_MODE.
+    #endif
 
     /*
      ** Local Constants.
@@ -109,6 +117,8 @@ typedef struct tagXcpResume_RuntimeType {
     bool     resumeConfiguration; /* the stored record is a RESUME configuration */
     bool     transportReady;      /* the physical communication channel is operational */
     bool     transferActive;      /* automatic DAQ/STIM transfer may run */
+    bool     startupTransfer;     /* DAQ was started automatically at startup */
+    bool     eventPending;
     uint16_t sessionConfigurationId;
 } XcpResume_RuntimeType;
 
@@ -144,8 +154,7 @@ typedef struct tagXcpResume_StoredListType {
 /*
  ** Local Variables.
  */
-XCP_STATIC XcpResume_RuntimeType XcpResume_Runtime = { (bool)XCP_FALSE, (bool)XCP_FALSE, (bool)XCP_FALSE, (bool)XCP_FALSE,
-                                                       UINT16(0) };
+XCP_STATIC XcpResume_RuntimeType XcpResume_Runtime = { 0 };
 
 /* The record buffer doubles as serialization workspace; the payload lives
  * behind the header so the record can be completed without overlap. */
@@ -300,6 +309,7 @@ XCP_STATIC uint32_t XcpResume_SerializePayload(uint8_t *buffer, uint32_t capacit
     uint8_t                             packedMode;
     uint8_t                             packedTsMode;
     uint16_t                            packedSampleCount;
+    bool                                skippedList = (bool)XCP_FALSE;
 
     storedLists = UINT16(0);
     XcpResumeWriter_Init(&writer, buffer, capacity);
@@ -309,7 +319,11 @@ XCP_STATIC uint32_t XcpResume_SerializePayload(uint8_t *buffer, uint32_t capacit
         listState = XcpDaq_GetListState(listIdx);
 
         if ((listState == XCP_NULL) || ((listState->mode & XCP_DAQ_LIST_MODE_SELECTED) == UINT8(0))) {
+            skippedList = (bool)XCP_TRUE;
             continue; /* Only selected lists form the stored configuration. */
+        }
+        if (skippedList) {
+            return UINT32(0); /* Compaction would change list numbers and DTO PIDs. */
         }
         if (storedLists >= (uint16_t)XCP_DAQ_MAX_DYNAMIC_ENTITIES) {
             return UINT32(0);
@@ -616,7 +630,7 @@ bool XcpResume_InspectRecord(
 
     payloadLength = ((uint32_t)record[8]) | ((uint32_t)record[9] << UINT8(8)) | ((uint32_t)record[10] << UINT8(16)) |
                     ((uint32_t)record[11] << UINT8(24));
-    if ((uint32_t)XCP_RESUME_HEADER_SIZE + payloadLength > recordAreaSize) {
+    if (payloadLength > recordAreaSize - (uint32_t)XCP_RESUME_HEADER_SIZE) {
         return XCP_FALSE; /* Payload does not fit into the record area. */
     }
 
@@ -662,9 +676,8 @@ void XcpResume_Init(void) {
     payloadLength   = ((uint32_t)XcpResume_StorageBuffer[8]) | ((uint32_t)XcpResume_StorageBuffer[9] << UINT8(8)) |
                       ((uint32_t)XcpResume_StorageBuffer[10] << UINT8(16)) | ((uint32_t)XcpResume_StorageBuffer[11] << UINT8(24));
 
-    if (((flags & XCP_RESUME_FLAG_VALID) == UINT8(0)) || ((uint32_t)XCP_RESUME_HEADER_SIZE + payloadLength != recordLength) ||
-        ((uint32_t)XCP_RESUME_HEADER_SIZE + payloadLength > (uint32_t)sizeof(XcpResume_StorageBuffer)) ||
-        (recordSessionId != backendSessionId)) {
+    if (((flags & XCP_RESUME_FLAG_VALID) == UINT8(0)) || (recordLength > (uint32_t)sizeof(XcpResume_StorageBuffer)) ||
+        (payloadLength != recordLength - (uint32_t)XCP_RESUME_HEADER_SIZE) || (recordSessionId != backendSessionId)) {
         /* Tombstone, truncated record, or backend inconsistency. */
         return;
     }
@@ -685,11 +698,14 @@ void XcpResume_Init(void) {
     payload = XcpResume_StorageBuffer + XCP_RESUME_HEADER_SIZE;
     if (!XcpResume_ParsePayload(payload, payloadLength) || !XcpResume_RestoreSnapshot()) {
         DBG_TRACE("XcpResume: stored configuration could not be restored\n\r");
+        XcpDaq_Init();
         XcpUtl_MemSet(&XcpResume_Runtime, UINT8(0), (uint32_t)sizeof(XcpResume_RuntimeType));
         return;
     }
 
     if (XcpResume_Runtime.resumeConfiguration == (bool)XCP_TRUE) {
+        XcpResume_Runtime.startupTransfer = (bool)XCP_TRUE;
+        XcpResume_Runtime.eventPending    = (bool)XCP_TRUE;
         /* Automatic DAQ transfer becomes active once the physical
          * communication channel is operational (RESUME-011). */
         XcpDaq_SetProcessorState(XCP_DAQ_STATE_RUNNING);
@@ -708,12 +724,24 @@ bool XcpResume_IsTransferActive(void) {
     return XcpResume_Runtime.transferActive;
 }
 
+bool XcpResume_IsTransferBlocked(void) {
+    return XcpResume_Runtime.startupTransfer && !XcpResume_Runtime.transportReady;
+}
+
+void XcpResume_StopTransfer(void) {
+    XcpResume_Runtime.startupTransfer = (bool)XCP_FALSE;
+    XcpResume_Runtime.transferActive  = (bool)XCP_FALSE;
+    XcpResume_Runtime.eventPending    = (bool)XCP_FALSE;
+}
+
 void XcpResume_SetTransportReady(bool ready) {
     XcpResume_Runtime.transportReady = ready;
     XcpResume_Runtime.transferActive =
-        ((ready == (bool)XCP_TRUE) && XcpResume_Runtime.configurationValid && XcpResume_Runtime.resumeConfiguration) ?
-            (bool)XCP_TRUE :
-            (bool)XCP_FALSE;
+        ((ready == (bool)XCP_TRUE) && XcpResume_Runtime.startupTransfer) ? (bool)XCP_TRUE : (bool)XCP_FALSE;
+    if (XcpResume_Runtime.transferActive && XcpResume_Runtime.eventPending) {
+        XcpResume_Runtime.eventPending = (bool)XCP_FALSE;
+        XcpResume_SendResumeModeEvent();
+    }
 }
 
 /*
@@ -743,7 +771,7 @@ Xcp_ReturnType XcpResume_StoreDaqConfiguration(uint8_t requestMode, uint16_t ses
             XcpResume_Runtime.configurationValid     = (bool)XCP_FALSE;
             XcpResume_Runtime.resumeConfiguration    = (bool)XCP_FALSE;
             XcpResume_Runtime.sessionConfigurationId = UINT16(0);
-            XcpResume_Runtime.transferActive         = (bool)XCP_FALSE;
+            XcpResume_Runtime.eventPending           = (bool)XCP_FALSE;
         }
         return result;
     }
@@ -803,13 +831,19 @@ void XcpResume_SendResumeModeEvent(void) {
     uint8_t pos;
 
     pos            = UINT8(0);
-    payload[pos++] = XCP_LOBYTE(XcpResume_Runtime.sessionConfigurationId);
-    payload[pos++] = XCP_HIBYTE(XcpResume_Runtime.sessionConfigurationId);
+    payload[pos++] = Xcp_WordByte(XcpResume_Runtime.sessionConfigurationId, UINT8(0));
+    payload[pos++] = Xcp_WordByte(XcpResume_Runtime.sessionConfigurationId, UINT8(1));
 
         #if XCP_DAQ_ENABLE_TIMESTAMPING == XCP_ON
     timestamp = XcpHw_GetTimerCounter();
     for (idx = UINT8(0); idx < XCP_DAQ_TIMESTAMP_SIZE; ++idx) {
-        payload[pos++] = (uint8_t)((timestamp >> (UINT8(8) * idx)) & UINT32(0xffu));
+            #if XCP_DAQ_TIMESTAMP_SIZE == 1
+        payload[pos++] = (uint8_t)timestamp;
+            #elif XCP_DAQ_TIMESTAMP_SIZE == 2
+        payload[pos++] = Xcp_WordByte((uint16_t)timestamp, idx);
+            #else
+        payload[pos++] = Xcp_DWordByte(timestamp, idx);
+            #endif
     }
         #endif /* XCP_DAQ_ENABLE_TIMESTAMPING */
 

@@ -59,6 +59,42 @@ prioritization, alternation, address extension, and multiple DAQ lists per
 event are rejected by the current header when enabled. Do not use an A2L file
 to advertise commands excluded by the firmware configuration.
 
+RESUME mode and persistent DAQ configuration
+--------------------------------------------
+
+The XCP slave state machine has the operational states DISCONNECTED,
+CONNECTED, and RESUME (ASAM MCD-1 XCP 1.5.0, sections 4.1.7 and 5.3).
+``XCP_ENABLE_RESUME_MODE`` enables persistent DAQ configuration. It requires
+``XCP_ENABLE_SET_REQUEST`` (SET_REQUEST carries the storage requests),
+dynamic DAQ without predefined lists, ``XCP_ENABLE_DAQ_COMMANDS``, and ``XCP_ENABLE_EVENT_PACKET_API``
+(EV_RESUME_MODE is mandatory); ``inc/xcp.h`` rejects the combination at
+compile time otherwise.
+
+With the option enabled, the slave advertises ``RESUME_SUPPORTED`` in
+GET_DAQ_PROCESSOR_INFO. The master selects DAQ lists with
+START_STOP_DAQ_LIST(Select) and stores them with
+SET_REQUEST(STORE_DAQ_REQ_NO_RESUME) or SET_REQUEST(STORE_DAQ_REQ_RESUME)
+together with a Session Configuration ID; CLEAR_DAQ_REQ removes the stored
+configuration. Selected lists must form a contiguous prefix starting at list
+zero; other selections are rejected to avoid changing list numbers and DTO
+PIDs on restore. After a restart, a stored configuration is restored into the
+DAQ subsystem. A RESUME record additionally starts its DAQ lists
+automatically and puts the slave into the RESUME state. When the transport
+becomes ready, it emits EV_RESUME_MODE containing the Session Configuration
+ID (and the slave timestamp when timestamping is enabled). In RESUME the slave accepts only
+CONNECT; the transition to CONNECTED preserves the running DTO transfer.
+Automatic transfer does not begin before the application signals that the
+physical communication channel is operational
+(``XcpResume_SetTransportReady``). The application or transport must call
+this function with true when the channel is ready, and with false when it
+becomes unavailable.
+
+``XCP_RESUME_STORAGE_BUFFER_SIZE`` (bytes, default 512) bounds the record
+buffer the core uses to serialize a stored configuration; size it for the
+largest DAQ configuration the slave stores. The non-volatile storage itself
+is supplied by the target through the persistence hooks described in
+``hook_functions.rst``; the core never accesses flash or EEPROM directly.
+
 Transport selection
 -------------------
 

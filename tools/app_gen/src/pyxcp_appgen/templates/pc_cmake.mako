@@ -14,6 +14,8 @@ set(CXCP_SOURCES
     "${cmake}{CXCP_SRC_PATH}/src/xcp.c"
     "${cmake}{CXCP_SRC_PATH}/src/xcp_checksum.c"
     "${cmake}{CXCP_SRC_PATH}/src/xcp_daq.c"
+    "${cmake}{CXCP_SRC_PATH}/src/xcp_state_machine.c"
+    "${cmake}{CXCP_SRC_PATH}/src/xcp_resume.c"
     "${cmake}{CXCP_SRC_PATH}/src/xcp_timecorr.c"
     "${cmake}{CXCP_SRC_PATH}/src/xcp_util.c"
     "${cmake}{CXCP_SRC_PATH}/src/hw/options.c"

@@ -6,6 +6,8 @@ idf_component_register(
         "../../../src/xcp.c"
         "../../../src/xcp_checksum.c"
         "../../../src/xcp_daq.c"
+        "../../../src/xcp_state_machine.c"
+        "../../../src/xcp_resume.c"
         "../../../src/xcp_util.c"
         "../../../flsemu/common.c"
         "../../../flsemu/flsemu_xcp.c"
