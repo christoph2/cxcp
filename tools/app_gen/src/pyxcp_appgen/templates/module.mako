@@ -8,6 +8,17 @@
 % endfor
 % endif
 
+/begin IF_DATA XCP
+    /begin PROTOCOL_LAYER
+        0x100 0x20 0x20 0x20 0x20 0x20 0x20 0x20 0x8 0x8 BYTE_ORDER_MSB_LAST ADDRESS_GRANULARITY_BYTE
+% if module.get('optional_commands'):
+    % for cmd in sorted(module['optional_commands']):
+        OPTIONAL_CMD ${cmd}
+    % endfor
+%endif
+    /end PROTOCOL_LAYER
+/end IF_DATA
+
 % if module.get('mod_common'):
 /begin MOD_COMMON ""
     % for k,v in module['mod_common'].items():
