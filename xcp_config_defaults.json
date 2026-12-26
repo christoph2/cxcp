@@ -581,7 +581,7 @@
   {
     "type": "bool",
     "name": "XCP_ENABLE_PROGRAM_PREPARE",
-    "default": true,
+    "default": false,
     "group": "cmd_pgm"
   },
   {
