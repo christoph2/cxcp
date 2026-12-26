@@ -31,6 +31,8 @@ option(PROFILE "Enable profiling" OFF)
 
 set(SOURCES
         ../../src/xcp.c
+        ../../src/xcp_state_machine.c
+        ../../src/xcp_resume.c
         ../../src/xcp_checksum.c
         ../../src/xcp_daq.c
         ../../src/xcp_util.c
@@ -121,8 +123,8 @@ if (CMAKE_HOST_WIN32)
         target_include_directories(xcp_sim_can PUBLIC ${INCLUDES} ${KV_DIR}/inc)
         target_link_libraries(xcp_sim_can ${ADD_LIBS} ${KV_DIR}/lib/x64/canlib32.lib)
         target_compile_features(xcp_sim_can PRIVATE c_std_11)
-		target_compile_definitions(xcp_sim_can PRIVATE XCP_TRANSPORT_LAYER=1)
-    ENDIF()
+        target_compile_definitions(xcp_sim_can PRIVATE XCP_TRANSPORT_LAYER=1)
+    ENDIF ()
 
 elseif (CMAKE_HOST_UNIX)
     add_executable(xcp_sim_eth ${SOURCES} "../../src/tl/eth/linuxeth.c" "../../src/tl/eth/common.c" ../../src/tl/xcp_tl_timeout.c ../../inc/xcp_tl_timeout.h)
@@ -140,7 +142,7 @@ elseif (CMAKE_HOST_UNIX)
         target_include_directories(xcp_sim_can PUBLIC ${INCLUDES})
         target_link_libraries(xcp_sim_can ${ADD_LIBS})
         target_compile_features(xcp_sim_can PRIVATE c_std_11)
-		target_compile_definitions(xcp_sim_can PRIVATE XCP_TRANSPORT_LAYER=1)
+        target_compile_definitions(xcp_sim_can PRIVATE XCP_TRANSPORT_LAYER=1)
     elseif (MACOS_BUILD)
 
     endif ()
