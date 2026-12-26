@@ -211,6 +211,7 @@ def normalize_model(data_model: dict[str, Any], project_name: str = "xcp_app") -
 
     module.setdefault("name", name)
     module.setdefault("includes", ["XCP_104.aml"])
+    module.setdefault("optional_commands", data_model["optional_commands"])
     module["mod_common"] = validate_mod_common(module.get("mod_common"))
     module["events"] = validate_events(module.get("events"))
 
