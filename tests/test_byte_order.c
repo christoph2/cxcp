@@ -25,10 +25,16 @@ int main(void) {
     uint8_t        id_request[] = { XCP_GET_ID, 0 };
     Xcp_PduType    get_id       = { sizeof(id_request), id_request };
     uint8_t        response[256];
-    const uint8_t *payload   = response + XCP_TRANSPORT_LAYER_BUFFER_OFFSET;
-    uint16_t       dto       = XCP_MAX_DTO;
-    const uint32_t checksum  = 0x1234;
-    const uint32_t id_length = sizeof(XCP_GET_ID_0) - 1;
+    const uint8_t *payload        = response + XCP_TRANSPORT_LAYER_BUFFER_OFFSET;
+    uint16_t       dto            = XCP_MAX_DTO;
+    const uint32_t checksum       = 0x1234;
+    const uint32_t id_length      = sizeof(XCP_GET_ID_0) - 1;
+    uint8_t        bad_record[16] = { 'X', 'C', 'P', 'V', 1, 1, 0, 0, 0xf0, 0xff, 0xff, 0xff };
+    bool           resume;
+    uint16_t       session_id;
+    uint32_t       record_length;
+
+    CHECK(!XcpResume_InspectRecord(bad_record, sizeof(bad_record), &resume, &session_id, &record_length));
 
     CHECK(Xcp_GetByteOrder() == (little ? XCP_BYTE_ORDER_INTEL : XCP_BYTE_ORDER_MOTOROLA));
     Xcp_SetWord(&pdu, 1, 0x1234);

@@ -117,6 +117,7 @@ int main(void) {
     CHECK(payload[0] == XCP_PACKET_IDENTIFIER_RES && payload[1] == 10 && payload[2] == 6);
 
     Xcp_Disconnect();
+    CHECK(Xcp_GetConnectionState() == XCP_DISCONNECTED);
     request(connect, sizeof(connect), response);
     get_seed[1] = 1;
     get_seed[2] = 0;
@@ -138,5 +139,6 @@ int main(void) {
     unlock[2] = 0;
     request(unlock, sizeof(unlock), response);
     CHECK(payload[0] == XCP_PACKET_IDENTIFIER_ERR && payload[1] == ERR_ACCESS_LOCKED);
+    CHECK(Xcp_GetConnectionState() == XCP_DISCONNECTED);
     return 0;
 }

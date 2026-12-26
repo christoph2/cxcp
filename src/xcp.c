@@ -53,11 +53,10 @@ const Xcp_GetIdType Xcp_GetId1 = XCP_SET_ID(XCP_GET_ID_1);
 /*
 ** Local Variables.
 */
-XCP_STATIC Xcp_ConnectionStateType Xcp_ConnectionState = XCP_DISCONNECTED;
-XCP_STATIC Xcp_StateType           Xcp_State;
-XCP_STATIC Xcp_SendCalloutType     Xcp_SendCallout                                       = (Xcp_SendCalloutType)XCP_NULL;
-static uint8_t                     Xcp_CtoOutBuffer[XCP_TRANSPORT_LAYER_CTO_BUFFER_SIZE] = { 0 };
-static uint8_t                     Xcp_CtoInBuffer[XCP_TRANSPORT_LAYER_CTO_BUFFER_SIZE]  = { 0 };
+XCP_STATIC Xcp_StateType       Xcp_State;
+XCP_STATIC Xcp_SendCalloutType Xcp_SendCallout                                       = (Xcp_SendCalloutType)XCP_NULL;
+static uint8_t                 Xcp_CtoOutBuffer[XCP_TRANSPORT_LAYER_CTO_BUFFER_SIZE] = { 0 };
+static uint8_t                 Xcp_CtoInBuffer[XCP_TRANSPORT_LAYER_CTO_BUFFER_SIZE]  = { 0 };
 
 /*
 **  Global Variables.
@@ -818,8 +817,6 @@ XCP_STATIC const Xcp_ServerCommandType Xcp_ServerCommands[] = {
 **  Global Functions.
 */
 void Xcp_Init(void) {
-    Xcp_ConnectionState = XCP_DISCONNECTED;
-
     XcpHw_Init();
     XcpUtl_MemSet(&Xcp_State, UINT8(0), (uint32_t)sizeof(Xcp_StateType));
     Xcp_State.busy = (bool)XCP_FALSE;
@@ -850,6 +847,15 @@ void Xcp_Init(void) {
     Xcp_State.statistics.ctosReceived = UINT32(0);
 #endif /* XCP_ENABLE_STATISTICS */
     XcpTl_Init();
+
+#if XCP_ENABLE_RESUME_MODE == XCP_ON
+    /* Startup state selection: RESUME only when a stored configuration
+     * intended for RESUME mode exists (STATE-002/003). */
+    XcpResume_Init();
+    XcpSm_Init(XcpResume_IsResumeMode());
+#else
+    XcpSm_Init((bool)XCP_FALSE);
+#endif /* XCP_ENABLE_RESUME_MODE */
 
 #if defined(XCP_ENABLE_TIME_CORRELATION) && (XCP_ENABLE_TIME_CORRELATION == XCP_ON)
     XcpTimecorr_Init();
@@ -884,8 +890,13 @@ void Xcp_DefaultResourceProtection(void) {
 }
 
 void Xcp_Disconnect(void) {
+    (void)XcpSm_Dispatch(XCP_SM_EVENT_DISCONNECT, XCP_SM_SEVERITY_INFORMATION);
+    Xcp_State.connected = (bool)XCP_FALSE;
     XcpTl_ReleaseConnection();
     Xcp_DefaultResourceProtection();
+#if XCP_ENABLE_RESUME_MODE == XCP_ON
+    XcpResume_StopTransfer();
+#endif
 #if XCP_ENABLE_DAQ_COMMANDS == XCP_ON
     XcpDaq_Init();
 #endif /* XCP_ENABLE_DAQ_COMMANDS */
@@ -1166,7 +1177,7 @@ XCP_STATIC uint16_t Xcp_GetCommandMinLength(uint8_t cmd) {
         case XCP_GET_ID:
             return UINT16(2);
         case XCP_SET_REQUEST:
-            return UINT16(2);
+            return UINT16(4);
         case XCP_GET_SEED:
             return UINT16(3);
         case XCP_TRANSPORT_LAYER_CMD:
@@ -1302,7 +1313,7 @@ void Xcp_DispatchCommand(Xcp_PduType const * const pdu) {
     cmd = pdu->data[0];
     // DBG_TRACE("<- ");
 
-    if (Xcp_State.connected == (bool)XCP_TRUE) {
+    if (XcpSm_GetState() == XCP_SM_CONNECTED) {
         /*DBG_PRINT2("CMD: [%02X]\n\r", cmd); */
 
         if (Xcp_IsBusy()) {
@@ -1319,7 +1330,10 @@ void Xcp_DispatchCommand(Xcp_PduType const * const pdu) {
             }
         }
     } else {
-        /* not connected. */
+        /* DISCONNECTED or RESUME: the slave ignores all ordinary commands
+         * except CONNECT (STATE-004/007). Transport-specific exceptions
+         * (e.g. GET_SLAVE_ID on XCP on CAN/Ethernet) belong to the
+         * transport boundary, not to this dispatcher. */
 #if XCP_ENABLE_STATISTICS == XCP_ON
         Xcp_State.statistics.ctosReceived++;
 #endif /* XCP_ENABLE_STATISTICS */
@@ -1345,7 +1359,21 @@ void Xcp_SetSendCallout(Xcp_SendCalloutType callout) {
 **
 */
 Xcp_ConnectionStateType Xcp_GetConnectionState(void) {
-    return Xcp_ConnectionState;
+    Xcp_ConnectionStateType connectionState;
+
+    switch (XcpSm_GetState()) {
+        case XCP_SM_CONNECTED:
+            connectionState = XCP_CONNECTED;
+            break;
+        case XCP_SM_RESUME:
+            connectionState = XCP_RESUME;
+            break;
+        case XCP_SM_DISCONNECTED:
+        default:
+            connectionState = XCP_DISCONNECTED;
+            break;
+    }
+    return connectionState;
 }
 
 uint8_t Xcp_GetResourceMask(void) {
@@ -1497,10 +1525,12 @@ void Xcp_Connect_Res(Xcp_PduType const * const pdu) {
 
     DBG_TRACE("CONNECT\n\r");
 
-    if (Xcp_State.connected == (bool)XCP_FALSE) {
-        Xcp_State.connected = (bool)XCP_TRUE;
-        /* TODO: Init stuff */
-    }
+    /* STATE-006: a CONNECT while already connected is acknowledged; the
+     * state remains CONNECTED. STATE-008: a CONNECT in RESUME establishes
+     * the command session without stopping the automatically restored DTO
+     * transfer, therefore no DAQ state is reset on this transition. */
+    (void)XcpSm_Dispatch(XCP_SM_EVENT_CONNECT, XCP_SM_SEVERITY_INFORMATION);
+    Xcp_State.connected = (bool)XCP_TRUE;
 
     resource = Xcp_GetResourceMask();
 
@@ -1531,25 +1561,44 @@ void Xcp_Disconnect_Res(Xcp_PduType const * const pdu) {
 
     XCP_ASSERT_PGM_IDLE();
     Xcp_PositiveResponse();
+    /* STATE-009: terminate the session and the active DAQ transfer. The
+     * stored non-volatile configuration is a separate concern and must
+     * not be erased by disconnecting. */
     Xcp_Disconnect();
 }
 
 XCP_STATIC
 
 void Xcp_GetStatus_Res(Xcp_PduType const * const pdu) {
+    uint8_t  sessionStatus          = UINT8(0);
+    uint16_t sessionConfigurationId = UINT16(0);
+
     DBG_TRACE("GET_STATUS\n\r");
 
+    if (XcpSm_GetState() == XCP_SM_RESUME) {
+        sessionStatus |= RESUME;
+    }
+#if XCP_ENABLE_DAQ_COMMANDS == XCP_ON
+    if (Xcp_State.daqProcessor.state == XCP_DAQ_STATE_RUNNING) {
+        sessionStatus |= DAQ_RUNNING;
+    }
+#endif /* XCP_ENABLE_DAQ_COMMANDS */
+#if XCP_ENABLE_RESUME_MODE == XCP_ON
+    /* Storage requests are fulfilled within the SET_REQUEST command, so
+     * the pending indications are reported only while a request is being
+     * processed. */
+    sessionConfigurationId = XcpResume_GetSessionConfigurationId();
+#endif /* XCP_ENABLE_RESUME_MODE */
+
     Xcp_Send8(
-        UINT8(6), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(0), /* Current session status */
+        UINT8(6), UINT8(XCP_PACKET_IDENTIFIER_RES), sessionStatus, /* Current session status */
 #if XCP_ENABLE_RESOURCE_PROTECTION == XCP_ON
         Xcp_State.resourceProtection, /* Current resource protection status */
 #else
         UINT8(0x00), /* Everything is unprotected. */
 #endif               /* XCP_ENABLE_RESOURCE_PROTECTION */
         UINT8(0x00), /* Reserved */
-        UINT8(0),    /* Session configuration id */
-        UINT8(0),    /* "                      " */
-        UINT8(0), UINT8(0)
+        Xcp_WordByte(sessionConfigurationId, 0), Xcp_WordByte(sessionConfigurationId, 1), UINT8(0), UINT8(0)
     );
 }
 
@@ -1559,6 +1608,49 @@ void Xcp_Synch_Res(Xcp_PduType const * const pdu) {
     DBG_TRACE("SYNCH\n\r");
     Xcp_ErrorResponse(UINT8(ERR_CMD_SYNCH));
 }
+
+#if XCP_ENABLE_SET_REQUEST == XCP_ON
+
+/*
+ * SET_REQUEST carries the persistent DAQ configuration requests
+ * (STORE_DAQ_REQ_NO_RESUME, STORE_DAQ_REQ_RESUME, CLEAR_DAQ_REQ) and the
+ * Session Configuration ID. The master selects the lists to store with
+ * START_STOP_DAQ_LIST(Select) beforehand.
+ */
+XCP_STATIC
+
+void Xcp_SetRequest_Res(Xcp_PduType const * const pdu) {
+    #if XCP_ENABLE_RESUME_MODE == XCP_ON
+    const uint8_t  mode                   = Xcp_GetByte(pdu, UINT8(1));
+    const uint16_t sessionConfigurationId = Xcp_GetWord(pdu, UINT8(2));
+    uint8_t        supportedModeMask;
+    Xcp_ReturnType result;
+
+    DBG_TRACE("SET_REQUEST [mode: 0x%02x session configuration id: 0x%04x]\n\r", mode, sessionConfigurationId);
+    XCP_ASSERT_PGM_IDLE();
+    XCP_ASSERT_UNLOCKED(XCP_RESOURCE_DAQ);
+
+    supportedModeMask = (uint8_t)(XCP_CLEAR_DAQ_REQ | XCP_STORE_DAQ_REQ_NO_RESUME | XCP_STORE_DAQ_REQ_RESUME | XCP_STORE_CAL_REQ);
+
+    /* Exactly one supported request bit must be set; unknown mode bits are
+     * rejected (the slave does not silently ignore parts of a request). */
+    if (((uint8_t)(mode & (uint8_t)~supportedModeMask) != UINT8(0)) || (mode == UINT8(0)) ||
+        ((uint8_t)(mode & (uint8_t)(mode - UINT8(1))) != UINT8(0))) {
+        Xcp_ErrorResponse(UINT8(ERR_MODE_NOT_VALID));
+        return;
+    }
+
+    result = XcpResume_StoreDaqConfiguration(mode, sessionConfigurationId);
+
+    Xcp_SendResult(result);
+    #else
+    (void)pdu;
+    /* Persistent DAQ configuration storage is not implemented. */
+    Xcp_ErrorResponse(UINT8(ERR_MODE_NOT_VALID));
+    #endif /* XCP_ENABLE_RESUME_MODE */
+}
+
+#endif /* XCP_ENABLE_SET_REQUEST */
 
 #if XCP_ENABLE_GET_COMM_MODE_INFO == XCP_ON
 
@@ -2441,22 +2533,22 @@ XCP_STATIC void Xcp_SetDaqListMode_Res(Xcp_PduType const * const pdu) {
 
     #if XCP_ENABLE_GET_DAQ_LIST_MODE == XCP_ON
 XCP_STATIC void Xcp_GetDaqListMode_Res(Xcp_PduType const * const pdu) {
-    XcpDaq_ListStateType        *entry         = XCP_NULL;
+    uint8_t                      currentMode   = UINT8(0);
     const XcpDaq_ListIntegerType daqListNumber = (XcpDaq_ListIntegerType)Xcp_GetWord(pdu, UINT8(2));
 
     DBG_TRACE("GET_DAQ_LIST_MODE\n\r");
     XCP_ASSERT_PGM_IDLE();
     XCP_ASSERT_UNLOCKED(XCP_RESOURCE_DAQ);
 
-    if (daqListNumber >= XcpDaq_GetListCount()) {
+    /* Map the internal list mode to the GET_DAQ_LIST_MODE response bits
+     * (RESUME, RUNNING, PID_OFF, TIMESTAMP, DIRECTION, SELECTED). */
+    if (!XcpDaq_GetCurrentListMode(daqListNumber, &currentMode)) {
         Xcp_ErrorResponse(UINT8(ERR_OUT_OF_RANGE));
         return;
     }
 
-    entry = XcpDaq_GetListState(daqListNumber);
-
     Xcp_Send8(
-        UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), UINT8(entry->mode), UINT8(0), UINT8(0),
+        UINT8(8), UINT8(XCP_PACKET_IDENTIFIER_RES), currentMode, UINT8(0), UINT8(0),
 
         // XCP_LOBYTE(UINT16(XCP_DAQ_MAX_EVENT_CHANNEL)), XCP_HIBYTE(UINT16(XCP_DAQ_MAX_EVENT_CHANNEL)),
 
@@ -3080,10 +3172,48 @@ void Xcp_PositiveResponse(void) {
 
 XCP_STATIC
 
+/*
+ * Maps an XCP error code to its error severity. Error severity and XCP
+ * error codes are different concepts; only severity S3 (fatal) forces a
+ * transition into DISCONNECTED (STATE-011).
+ */
+XcpSm_SeverityType Xcp_GetErrorSeverity(uint8_t errorCode) {
+    XcpSm_SeverityType severity;
+
+    switch (errorCode) {
+        case UINT8(ERR_VERIFY):
+        case UINT8(ERR_RESOURCE_TEMPORARY_NOT_ACCESSIBLE):
+        case UINT8(ERR_TIMECORR_STATE_CHANGE):
+            severity = XCP_SM_SEVERITY_FATAL;
+            break;
+        default:
+            /* All remaining XCP error codes are S2 (error); S0/S1 do not
+             * occur as command error responses. */
+            severity = XCP_SM_SEVERITY_ERROR;
+            break;
+    }
+    return severity;
+}
+
+XCP_STATIC
+
 void Xcp_ErrorResponse(uint8_t errorCode) {
     Xcp_Send8(
         UINT8(2), UINT8(XCP_PACKET_IDENTIFIER_ERR), UINT8(errorCode), UINT8(0), UINT8(0), UINT8(0), UINT8(0), UINT8(0), UINT8(0)
     );
+
+    /* STATE-010/011: nonfatal severities leave the top-level state
+     * unchanged; a fatal error forces DISCONNECTED. The transition is
+     * centralized here so individual command handlers never modify the
+     * top-level state directly. */
+    if (Xcp_GetErrorSeverity(errorCode) == XCP_SM_SEVERITY_FATAL) {
+        XcpSm_TransitionResultType result = XcpSm_Dispatch(XCP_SM_EVENT_ERROR, XCP_SM_SEVERITY_FATAL);
+
+        if (result.changed == (bool)XCP_TRUE) {
+            Xcp_State.connected = (bool)XCP_FALSE;
+            Xcp_Disconnect();
+        }
+    }
 }
 
 XCP_STATIC

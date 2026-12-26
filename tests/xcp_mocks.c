@@ -155,3 +155,58 @@ Xcp_MemoryMappingResultType Xcp_HookFunction_AddressMapper(Xcp_MtaType *dst, Xcp
     *dst = *src;
     return XCP_MEMORY_MAPPED;
 }
+
+#if XCP_ENABLE_RESUME_MODE == XCP_ON
+/*
+ * RAM-based persistence mock: simulates non-volatile storage across
+ * (simulated) restarts within one process. The static record survives
+ * xcp_init() calls, so tests can simulate a power cycle.
+ */
+static uint8_t  mockPersistenceRecord[1024];
+static uint32_t mockPersistenceRecordLen;
+
+bool Xcp_HookFunction_Persistence_HasConfiguration(uint16_t *sessionConfigurationId) {
+    uint16_t recordId;
+
+    if (mockPersistenceRecordLen < 8U) {
+        return false;
+    }
+    /* Mirror the backend contract: parse the record header (valid flag +
+     * session configuration ID). A tombstone record is "no configuration". */
+    if ((mockPersistenceRecord[5] & 0x01U) == 0U) {
+        return false;
+    }
+    recordId = (uint16_t)((uint16_t)mockPersistenceRecord[6] | ((uint16_t)mockPersistenceRecord[7] << 8));
+    if (sessionConfigurationId != NULL) {
+        *sessionConfigurationId = recordId;
+    }
+    return true;
+}
+
+uint32_t Xcp_HookFunction_Persistence_ReadConfiguration(uint8_t *buffer, uint32_t capacity) {
+    uint32_t len = (mockPersistenceRecordLen < capacity) ? mockPersistenceRecordLen : capacity;
+
+    if ((buffer != NULL) && (len > 0U)) {
+        memcpy(buffer, mockPersistenceRecord, len);
+    }
+    return len;
+}
+
+bool Xcp_HookFunction_Persistence_WriteConfiguration(uint8_t const *buffer, uint32_t length) {
+    if ((buffer == NULL) || (length > (uint32_t)sizeof(mockPersistenceRecord))) {
+        return false;
+    }
+    memcpy(mockPersistenceRecord, buffer, length);
+    mockPersistenceRecordLen = length;
+    return true;
+}
+
+void MockPersistence_Reset(void) {
+    mockPersistenceRecordLen = 0;
+    memset(mockPersistenceRecord, 0xff, sizeof(mockPersistenceRecord));
+}
+
+uint32_t MockPersistence_GetRecordLen(void) {
+    return mockPersistenceRecordLen;
+}
+#endif /* XCP_ENABLE_RESUME_MODE */
