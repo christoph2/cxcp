@@ -12,7 +12,12 @@ from . import utils
 class Renderer:
     """Handles rendering of Mako templates for source code and A2L files."""
 
-    def __init__(self, templates_dir: str, data_model: Dict[str, Any], symbol_addresses: Dict[str, int]):
+    def __init__(
+        self,
+        templates_dir: str,
+        data_model: Dict[str, Any],
+        symbol_addresses: Dict[str, int],
+    ):
         self.logger = logging.getLogger("rich")
         self.lookup = TemplateLookup(
             directories=[templates_dir],
@@ -22,7 +27,12 @@ class Renderer:
         self.data_model = data_model
         self.symbol_addresses = symbol_addresses
 
-    def _render_to_file(self, template_name: str, out_path: Path, **context: Any) -> None:
+    def _render_to_file(
+        self,
+        template_name: str,
+        out_path: Path,
+        **context: Any,
+    ) -> None:
         try:
             tpl = self.lookup.get_template(template_name)
             render_ctx = {
@@ -56,12 +66,17 @@ class Renderer:
         }
         self._render_to_file("pc_cmake.mako", output_dir / "CMakeLists.txt", **context)
         self._render_to_file("pc_main.cpp.mako", output_dir / "main.cpp", **context)
-        self._render_to_file("pc_application.cpp.mako", output_dir / "application.cpp", **context)
+        self._render_to_file(
+            "pc_application.cpp.mako",
+            output_dir / "application.cpp",
+            **context,
+        )
 
     def render_address_map(self, address_map_path: Path) -> None:
         address_map_path.parent.mkdir(parents=True, exist_ok=True)
         address_map_path.write_text(
-            json.dumps(self.symbol_addresses, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+            json.dumps(self.symbol_addresses, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
         )
         self.logger.info(f"Wrote generated address map to {address_map_path}")
 
@@ -81,10 +96,18 @@ class Renderer:
         )
 
     def get_measurements(self) -> list:
-        return self.data_model.get("project", {}).get("module", {}).get("measurements", [])
+        return self.data_model.get("project", {}).get("module", {}).get(
+            "measurements",
+            [],
+        )
 
     def get_groups(self) -> list:
-        defaults = {"priority": 0, "prescaler": 1, "stim": False, "enable_timestamps": False}
+        defaults = {
+            "priority": 0,
+            "prescaler": 1,
+            "stim": False,
+            "enable_timestamps": False,
+        }
         groups = self.data_model.get("project", {}).get("module", {}).get("groups", [])
         for group in groups:
             for k, v in defaults.items():
@@ -108,13 +131,15 @@ class Renderer:
         return utils.INITIALIZERS.get(tp, "0") if tp else "0"
 
     @staticmethod
-    def measurement_entry(item: Union[str, Dict[str, Any]], measurements_map: Dict[str, Dict[str, Any]],
-                          symbol_addresses: Dict[str, int]) -> Optional[List[Any]]:
+    def measurement_entry(
+        item: Union[str, Dict[str, Any]], measurements_map: Dict[str, Dict[str, Any]],
+        symbol_addresses: Dict[str, int],
+    ) -> Optional[List[Any]]:
         name = item if isinstance(item, str) else item.get("name")
         if not name:
             return None
         meas = measurements_map.get(name, {})
         addr = symbol_addresses.get(name)
-        tp = meas.get("type")
-        code = utils.TYPE_MAP_A2L.get(tp, "none")
+        tp: str = meas.get("type", "")
+        code: str = utils.TYPE_MAP_A2L.get(tp, "none")
         return [name, addr, 0, code]

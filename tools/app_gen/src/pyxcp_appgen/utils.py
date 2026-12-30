@@ -1,8 +1,10 @@
+from enum import IntEnum
 import json
 import logging
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
+from enum import Enum
 
 from objutils.elf import ElfParser
 
@@ -10,6 +12,22 @@ from pyxcp_appgen.cxcp_config_defaults import (
     default_optional_commands,
     normalize_optional_commands,
 )
+from pyxcp_appgen.model import PROTOCOL_DEFAULT
+
+
+class ByteOrder(Enum):
+    LITTLE_ENDIAN = "BYTE_ORDER_MSB_LAST"
+    BIG_ENDIAN = "BYTE_ORDER_MSB_FIRST"
+
+    @classmethod
+    def from_string(cls, s: str) -> "ByteOrder":
+        s = s.lower()
+        if s == "<":
+            return cls.LITTLE_ENDIAN
+        elif s == ">":
+            return cls.BIG_ENDIAN
+        raise ValueError(f"Unknown byte order: {s}")
+
 
 # Type definitions for clarity
 TYPES: dict[str, str] = {
@@ -27,7 +45,7 @@ INITIALIZERS: dict[str, str] = {
 TYPE_MAP_A2L: dict[str, str] = {
     "uint8": "U8", "int8": "I8", "uint16": "U16", "int16": "I16",
     "uint32": "U32", "int32": "I32", "uint64": "U64", "int64": "I64",
-    "float16": "F16", "float": "F32", "double": "F64"
+    "float16": "F16", "float": "F32", "double": "F64",
 }
 
 
@@ -41,7 +59,30 @@ def sha256_hash_of_file(file_name: str | Path) -> str | None:
         return sha256(f.read()).hexdigest()
 
 
-def load_symbol_addresses_from_elf(elf_file: Path, symbol_list: list[str]) -> dict[str, int]:
+def get_byte_order_from_elf(elf_file: Path) -> str | None:
+    """Determines the byte order of an ELF file."""
+    if not elf_file.exists():
+        logging.getLogger("rich").info(f"ELF file {elf_file} does not exist.")
+        return None
+    try:
+        ep = ElfParser(str(elf_file))
+        return ByteOrder.from_string(ep.endianess).value
+    except Exception as e:
+        logging.getLogger("rich").error(f"Failed to get byte order from ELF: {e}")
+        return None
+
+
+def get_byte_order_from_pe(pe_file: Path) -> ByteOrder:
+    """Determines the byte order of a PE file."""
+
+    return ByteOrder.LITTLE_ENDIAN  # For the sake of simplicity,
+    # assume PE files are little-endian.
+
+
+def load_symbol_addresses_from_elf(elf_file: Path, symbol_list: list[str]) -> dict[
+    str,
+    int,
+]:
     """Looks up symbol addresses in an ELF file."""
     logger = logging.getLogger("rich")
     if not symbol_list:
@@ -77,25 +118,40 @@ def _pe_parser_class() -> type[Any]:
     try:
         from objutils.pecoff import PeParser
     except ImportError as exc:
-        raise RuntimeError("PE symbol support requires objutils.pecoff.PeParser.") from exc
+        raise RuntimeError(
+            "PE symbol support requires objutils.pecoff.PeParser.",
+        ) from exc
     return PeParser
 
 
-def load_symbol_addresses_from_pe(pe_file: Path, symbol_list: list[str]) -> dict[str, int]:
+def load_symbol_addresses_from_pe(pe_file: Path, symbol_list: list[str]) -> dict[
+    str,
+    int,
+]:
     """Load PE symbols as RVAs, independent of the executable image base."""
     try:
         parser: Any = _pe_parser_class()(str(pe_file))
     except ImportError as exc:
-        raise RuntimeError("PE symbol support requires objutils.pecoff.PeParser.") from exc
+        raise RuntimeError(
+            "PE symbol support requires objutils.pecoff.PeParser.",
+        ) from exc
     try:
         image_base = parser.image_base()
         sections = parser.sections
         result: dict[str, int] = {}
         for symbol in parser.symbols:
-            name = symbol.get("name") if isinstance(symbol, dict) else getattr(symbol, "name", None)
+            name = symbol.get("name") if isinstance(symbol, dict) else getattr(
+                symbol,
+                "name",
+                None,
+            )
             if name not in symbol_list:
                 continue
-            value = symbol.get("value") if isinstance(symbol, dict) else getattr(symbol, "value", None)
+            value = symbol.get("value") if isinstance(symbol, dict) else getattr(
+                symbol,
+                "value",
+                None,
+            )
             section_number = (
                 symbol.get("section_number")
                 if isinstance(symbol, dict)
@@ -108,7 +164,10 @@ def load_symbol_addresses_from_pe(pe_file: Path, symbol_list: list[str]) -> dict
                     if isinstance(section, dict)
                     else getattr(section, "virtual_address", 0)
                 )
-                if isinstance(name, str) and value is not None and virtual_address is not None:
+                if isinstance(
+                        name,
+                        str,
+                ) and value is not None and virtual_address is not None:
                     result[name] = int(value) + int(virtual_address)
             else:
                 if isinstance(name, str) and value is not None:
@@ -141,7 +200,9 @@ def validate_events(events: list[dict[str, Any]] | None) -> list[dict[str, Any]]
         number = event.get("number")
         if number is not None:
             if not isinstance(number, int) or number < 0:
-                raise ValueError(f"Event number must be a non-negative integer, got: {number}")
+                raise ValueError(
+                    f"Event number must be a non-negative integer, got: {number}",
+                )
             if number in numbers:
                 raise ValueError(f"Duplicate event number: {number}")
             numbers.add(number)
@@ -175,13 +236,19 @@ def validate_mod_common(mod_common: dict[str, Any] | None) -> dict[str, Any]:
     return mod_common
 
 
-def normalize_model(data_model: dict[str, Any], project_name: str = "xcp_app") -> dict[str, Any]:
+def normalize_model(data_model: dict[str, Any], project_name: str = "xcp_app") -> dict[
+    str,
+    Any,
+]:
     """Complete the compact model form without removing advanced configuration."""
-    optional_commands = data_model.setdefault("optional_commands", default_optional_commands())
+    optional_commands = data_model.setdefault(
+        "optional_commands",
+        default_optional_commands(),
+    )
     if not isinstance(optional_commands, list):
         raise TypeError("'optional_commands' must be a list of command names.")
     data_model["optional_commands"] = normalize_optional_commands(
-        optional_commands
+        optional_commands,
     )
 
     project = data_model.setdefault("project", {})
@@ -215,13 +282,17 @@ def normalize_model(data_model: dict[str, Any], project_name: str = "xcp_app") -
     module["mod_common"] = validate_mod_common(module.get("mod_common"))
     module["events"] = validate_events(module.get("events"))
 
-    measurements = module.setdefault("measurements", [{
-        "name": "measurement",
-        "comment": "Default XCP DAQ measurement",
-        "type": "uint32",
-        "min": 0,
-        "max": 4294967295,
-    }])
+    measurements = module.setdefault(
+        "measurements", [
+            {
+                "name": "measurement",
+                "comment": "Default XCP DAQ measurement",
+                "type": "uint32",
+                "min": 0,
+                "max": 4294967295,
+            },
+        ],
+    )
     if not isinstance(measurements, list):
         raise TypeError("'project.module.measurements' must be a list.")
     for measurement in measurements:
@@ -234,11 +305,15 @@ def normalize_model(data_model: dict[str, Any], project_name: str = "xcp_app") -
         measurement.setdefault("type", "uint32")
         measurement.setdefault("comment", "")
 
-    groups = module.setdefault("groups", [{
-        "name": "default_event",
-        "event_num": 0,
-        "measurements": [m["name"] for m in measurements],
-    }])
+    groups = module.setdefault(
+        "groups", [
+            {
+                "name": "default_event",
+                "event_num": 0,
+                "measurements": [m["name"] for m in measurements],
+            },
+        ],
+    )
     if not isinstance(groups, list):
         raise TypeError("'project.module.groups' must be a list.")
     for group in groups:
@@ -252,10 +327,15 @@ def normalize_model(data_model: dict[str, Any], project_name: str = "xcp_app") -
             group["measurements"] = group["ref_measurements"]
         group.setdefault("measurements", [])
 
-    # arduino = data_model.setdefault("arduino", {})
-    # if not isinstance(arduino, dict):
-    #     raise ValueError("'arduino' configuration must be an object.")
-    # arduino.setdefault("transport", "SXI")
+    protocol = data_model.setdefault("protocol", {})
+    timeouts = protocol.setdefault("timeouts", {})
+
+    protocol.setdefault("version", PROTOCOL_DEFAULT.version)
+    protocol.setdefault("max_cto", PROTOCOL_DEFAULT.max_cto)
+    protocol.setdefault("max_dto", PROTOCOL_DEFAULT.max_dto)
+    for key, value in PROTOCOL_DEFAULT.timeouts.as_dict().items():
+        timeouts.setdefault(key, value)
+
     return data_model
 
 
