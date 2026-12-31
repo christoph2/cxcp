@@ -9,7 +9,7 @@ extern "C" {
 #include "xcp_threads.h"
 }
 
-% for segment in pc_segments:
+% for segment in segments:
 % if segment["type"] == "RAM":
 static uint8_t ${segment["c_name"]}_storage[${segment["size"]}] = {};
 static FlsEmu_PersistentArrayType ${segment["c_name"]}_backing = {
@@ -19,7 +19,7 @@ static FlsEmu_PersistentArrayType ${segment["c_name"]}_backing = {
 % endfor
 
 extern "C" {
-% for segment in pc_segments:
+% for segment in segments:
 static FlsEmu_SegmentType ${segment["c_name"]} = {
     "${segment["name"]}", ${segment["size"]}U, ${segment["write_size"]}U,
     ${segment["sector_size"]}U, ${segment["page_size"]}U, ${segment["blocks"]}U,
@@ -33,17 +33,17 @@ static FlsEmu_SegmentType ${segment["c_name"]} = {
 };
 % endfor
 static FlsEmu_SegmentType *FlsEmu_Segments[] = {
-% for segment in pc_segments:
+% for segment in segments:
     &${segment["c_name"]},
 % endfor
 };
 extern const FlsEmu_ConfigType FlsEmu_Config = {
-    ${len(pc_segments)}U, FlsEmu_Segments
+    ${len(segments)}U, FlsEmu_Segments
 };
 
 XCP_DAQ_BEGIN_EVENTS
-% for event in project["module"].get("events", []):
-    XCP_DAQ_DEFINE_EVENT("${event["name"]}", XCP_DAQ_EVENT_CHANNEL_TYPE_DAQ | XCP_DAQ_CONSISTENCY_DAQ_LIST, XCP_DAQ_EVENT_CHANNEL_TIME_UNIT_1MS, ${event.get("interval", 10)}),
+% for group in groups:
+    XCP_DAQ_DEFINE_EVENT("${group["name"]}", XCP_DAQ_EVENT_CHANNEL_TYPE_DAQ | XCP_DAQ_CONSISTENCY_DAQ_LIST, XCP_DAQ_EVENT_CHANNEL_TIME_UNIT_1MS, ${group["interval_ms"]}),
 % endfor
 XCP_DAQ_END_EVENTS
 
@@ -63,12 +63,12 @@ static void initialize_measurements() {
 % for measurement in measurements:
     {
         Xcp_MtaType source = {
-            ${measurement.get("ecu_address_extension", 0)}U,
-            static_cast<Xcp_PointerSizeType>(${measurement["ecu_address"]})
+            ${measurement.get("extension", 0)}U,
+            static_cast<Xcp_PointerSizeType>(${measurement["address"]})
         };
         Xcp_MtaType destination = {};
         if (FlsEmu_MemoryMapper(&destination, &source) == XCP_MEMORY_MAPPED) {
-            *reinterpret_cast<volatile ${pc_c_type(measurement)} *>(destination.address) = ${get_initializer(measurement)};
+            *reinterpret_cast<volatile ${c_type(measurement)} *>(destination.address) = ${get_initializer(measurement)};
         }
     }
 % endfor
@@ -82,20 +82,20 @@ extern "C" void Application_Run(void) {
     using Clock = std::chrono::steady_clock;
     using namespace std::chrono;
 
-% for event in project["module"].get("events", []):
-% if event.get("interval", 10) > 0:
-    auto next_event_${event["number"]} = Clock::now();
+% for group in groups:
+% if group["interval_ms"] > 0:
+    auto next_event_${group["event"]} = Clock::now();
 % endif
 % endfor
     while (!XcpThrd_IsShuttingDown()) {
         const auto now = Clock::now();
-% for event in project["module"].get("events", []):
-% if event.get("interval", 10) > 0:
-        if (now >= next_event_${event["number"]}) {
-            XcpDaq_TriggerEvent(${event["number"]}U);
-            next_event_${event["number"]} += milliseconds(${event.get("interval", 10)});
-            if (now > next_event_${event["number"]}) {
-                next_event_${event["number"]} = now + milliseconds(${event.get("interval", 10)});
+% for group in groups:
+% if group["interval_ms"] > 0:
+        if (now >= next_event_${group["event"]}) {
+            XcpDaq_TriggerEvent(${group["event"]}U);
+            next_event_${group["event"]} += milliseconds(${group["interval_ms"]});
+            if (now > next_event_${group["event"]}) {
+                next_event_${group["event"]} = now + milliseconds(${group["interval_ms"]});
             }
         }
 % endif

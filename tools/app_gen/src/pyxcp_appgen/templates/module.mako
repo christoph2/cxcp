@@ -1,37 +1,37 @@
-<%inherit file="project.mako"/>
+<%
+    flash_segments = [s for s in segments if s["type"] == "FLASH"]
+    epk_segment = (flash_segments or segments)[0] if segments else None
+    epk_text = f"{name}_EPK"
+%>\
+ASAP2_VERSION ${a2l_meta['asap2_version'][0]} ${a2l_meta['asap2_version'][1]}
+/begin PROJECT ${name} ""
+/begin HEADER ""
+    VERSION "${a2l_meta['header_version']}"
+    PROJECT_NO ${a2l_meta['project_no']}
+/end HEADER
 
-<%def name="module_module(module)">
-/begin MODULE ${module['name']} ""
-% if module.get('includes'):
-% for inc in module['includes']:
+/begin MODULE ${name} ""
+% for inc in a2l_meta['includes']:
 /include "${inc}"
 % endfor
-% endif
 
 /begin IF_DATA XCP
     /begin PROTOCOL_LAYER
-        0x100 0x20 0x20 0x20 0x20 0x20 0x20 0x20 0x8 0x8 BYTE_ORDER_MSB_LAST ADDRESS_GRANULARITY_BYTE
-% if module.get('optional_commands'):
-    % for cmd in sorted(module['optional_commands']):
+        ${hex(protocol.get('version'))} ${hex(protocol.get('timeouts', {}).get('t1', 0))} ${hex(protocol.get('timeouts', {}).get('t2', 0))} ${hex(protocol.get('timeouts', {}).get('t3', 0))} ${hex(protocol.get('timeouts', {}).get('t4', 0))} ${hex(protocol.get('timeouts', {}).get('t5', 0))} ${hex(protocol.get('timeouts', {}).get('t6', 0))} ${hex(protocol.get('timeouts', {}).get('t7', 0))} ${hex(protocol.get('max_cto', 8))} ${hex(protocol.get('max_dto', 8))} ${endianness} ADDRESS_GRANULARITY_BYTE
+% for cmd in sorted(optional_commands):
         OPTIONAL_CMD ${cmd}
-    % endfor
-%endif
+% endfor
     /end PROTOCOL_LAYER
 /end IF_DATA
 
-% if module.get('mod_common'):
 /begin MOD_COMMON ""
-    % for k,v in module['mod_common'].items():
-    %   if k.startswith('alignment'):
-    ${k.upper().replace('_',' ')} ${v}
-    %   else:
-    ${k.upper()} ${v}
-    %   endif
-    % endfor
+    BYTE_ORDER ${endianness}
+% for keyword, value in mod_common_alignments:
+    ${keyword} ${value}
+% endfor
 /end MOD_COMMON
-% endif
 
-% for c in module.get('characteristics', []):
+% for c in characteristics:
 /begin CHARACTERISTIC ${c['name']} "${c.get('comment','')}"
     VALUE
     ${c.get('value','0')}
@@ -40,96 +40,75 @@
     NO_COMPU_METHOD
     ${c.get('min','0')}
     ${c.get('max','0')}
-    PHYS_UNIT ${'"' + c.get('phys_unit', "") + '"'}
+    PHYS_UNIT "${c.get('unit','')}"
 /end CHARACTERISTIC
 
 % endfor
-
-% for m in module.get('measurements', []):
-${self.measurement_block(m)}
-% endfor
-
-% for g in module.get('groups', []):
-/begin GROUP ${g['name']} "${g.get('comment','')}" ${ "ROOT" if g.get('root') else "" }
-    % if g.get('ref_characteristics'):
-    /begin REF_CHARACTERISTIC ${ " ".join(g['ref_characteristics']) }
-    /end REF_CHARACTERISTIC
-    % endif
-    % if g.get('ref_measurements'):
-    /begin REF_MEASUREMENT ${ " ".join(g['ref_measurements']) }
-    /end REF_MEASUREMENT
-    % endif
-    % if g.get('sub_groups'):
-    /begin SUB_GROUP ${ " ".join(g['sub_groups']) }
-    /end SUB_GROUP
-    % endif
-/end GROUP
-
-% endfor
-
-% if module.get('mod_par'):
-/begin MOD_PAR ""
-    EPK "${module['mod_par'].get('epk','')}" ADDR_EPK ${module['mod_par'].get('addr_epk','0')}
-    % for mem in module.get('memory_segments', []):
-    /begin MEMORY_SEGMENT ${mem['name']} "" DATA ${mem['type']} INTERN ${mem['addr']} ${mem['size']} -1 -1 -1 -1 -1
-        % if mem.get('if_data') and mem['if_data'].get('XCP'):
-       /begin IF_DATA XCP
-           % for seg in mem['if_data']['XCP'].get('segments', []):
-           /begin SEGMENT ${seg.get('index',0)} 2 0 0 0
-               % if seg.get('checksum'):
-               /begin CHECKSUM ${seg['checksum']['type']}
-                    MAX_BLOCK_SIZE ${seg['checksum']['max_block_size']}
-                    EXTERNAL_FUNCTION ""
-               /end CHECKSUM
-               % endif
-               % for p in seg.get('pages', []):
-               /begin PAGE ${p.get('page',0)}
-                    ECU_ACCESS_DONT_CARE
-                    XCP_READ_ACCESS_DONT_CARE
-                    ${p.get('xcp_write_access',"XCP_WRITE_ACCESS_DONT_CARE")}
-               /end PAGE
-               % endfor
-           /end SEGMENT
-           % endfor
-       /end IF_DATA
-       % endif
-    /end MEMORY_SEGMENT
-    % endfor
-/end MOD_PAR
-% endif
-
-/end MODULE
-</%def>
-
-<%def name="measurement_block(m)">
+% for m in measurements:
+<% daq = daq_event_for(m['name']) %>\
 /begin MEASUREMENT ${m['name']} "${m.get('comment','')}"
     ${c_to_asam_type(m.get('type',''))}
-    ${ m.get('compu_method','NO_COMPU_METHOD') }
+    ${m.get('compu_method','NO_COMPU_METHOD')}
     0
     0
     ${m.get('min','0')}
     ${m.get('max','0')}
-    ${ "ECU_ADDRESS " + hex(symbol_addresses.get(m['name'], int(m.get('ecu_address', m.get('address', 0)), 0) if isinstance(m.get('ecu_address', m.get('address', 0)), str) else m.get('ecu_address', m.get('address', 0)))) }
-    ${ "ECU_ADDRESS_EXTENSION " + str(m.get('ecu_address_extension', m.get('address_extension', 0))) }
-    PHYS_UNIT ${'"' + m.get('phys_unit', "") + '"'}
-    % if m.get('if_data') and m['if_data'].get('XCP'):
+    ECU_ADDRESS ${measurement_a2l_address(m)}
+    ECU_ADDRESS_EXTENSION ${measurement_a2l_extension(m)}
+    PHYS_UNIT "${m.get('unit','')}"
+% if daq is not None:
     /begin IF_DATA XCP
-        % if m['if_data']['XCP'].get('daq_event'):
-        /begin DAQ_EVENT ${m['if_data']['XCP']['daq_event'].get('type','')}
-            % if m['if_data']['XCP']['daq_event'].get('default_event_list'):
+        /begin DAQ_EVENT ${"VARIABLE" if daq['variable'] else "FIXED_EVENT_LIST"}
+% if daq['variable']:
             /begin DEFAULT_EVENT_LIST
-                EVENT ${m['if_data']['XCP']['daq_event']['default_event_list'][0]}
+                EVENT ${daq['event']}
             /end DEFAULT_EVENT_LIST
-            % elif m['if_data']['XCP']['daq_event'].get('event') is not None:
-            % for ev in ([m['if_data']['XCP']['daq_event'].get('event')]):
+% else:
             /begin FIXED_EVENT_LIST
-                EVENT ${ev}
+                EVENT ${daq['event']}
             /end FIXED_EVENT_LIST
-            % endfor
-            % endif
+% endif
         /end DAQ_EVENT
-        % endif
     /end IF_DATA
-    % endif
+% endif
 /end MEASUREMENT
-</%def>
+
+% endfor
+% for g in groups:
+/begin GROUP ${g['name']} "${g.get('comment','')}"
+% if g.get('measurements'):
+    /begin REF_MEASUREMENT ${" ".join(g['measurements'])}
+    /end REF_MEASUREMENT
+% endif
+/end GROUP
+
+% endfor
+% if epk_segment is not None:
+/begin MOD_PAR ""
+    EPK "${epk_text}" ADDR_EPK 0x${format(epk_segment['base_address'], 'X')}
+% for index, mem in enumerate(segments):
+    /begin MEMORY_SEGMENT ${mem['name']} "" DATA ${mem['type']} INTERN 0x${format(mem['base_address'], 'X')} ${mem['size']} -1 -1 -1 -1 -1
+        /begin IF_DATA XCP
+            /begin SEGMENT ${index} 2 0 0 0
+% if mem.get('checksum'):
+                /begin CHECKSUM ${mem['checksum']['type']}
+                    MAX_BLOCK_SIZE ${mem['checksum'].get('max_block_size', '0xFFFFFFFF')}
+                    EXTERNAL_FUNCTION ""
+                /end CHECKSUM
+% endif
+% for page in range(mem['pages']):
+                /begin PAGE ${page}
+                    ECU_ACCESS_DONT_CARE
+                    XCP_READ_ACCESS_DONT_CARE
+                    ${"NOT_ALLOWED" if page in mem.get('protected_pages', []) else "XCP_WRITE_ACCESS_DONT_CARE"}
+                /end PAGE
+% endfor
+            /end SEGMENT
+        /end IF_DATA
+    /end MEMORY_SEGMENT
+% endfor
+/end MOD_PAR
+% endif
+
+/end MODULE
+/end PROJECT

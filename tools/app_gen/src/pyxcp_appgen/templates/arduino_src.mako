@@ -6,7 +6,7 @@
 #include "xcp.h"
 
 #define EPK_SECTION_NAME ".calflash_signature"
-#define EPK_CONST_NAME   "${project['name']} V1.2.0 01.03.2012"
+#define EPK_CONST_NAME   "${name} V1.2.0 01.03.2012"
 
 #define CAL_PARAM __attribute__((section("calparams")))
 
@@ -20,11 +20,11 @@
 #define XCP_MAKE_EPK(name) \
     const char Xcp_EEPROM_Kennung[] = name " " BUILD_DATE " " BUILD_TIME
 
-XCP_MAKE_EPK("${project['name']} V1.1.0");
+XCP_MAKE_EPK("${name} V1.1.0");
 
 XCP_DAQ_BEGIN_EVENTS
-%for event in project["module"].get("events", []):
-XCP_DAQ_DEFINE_EVENT(${'"' + event["name"] + '"'}, XCP_DAQ_EVENT_CHANNEL_TYPE_DAQ | XCP_DAQ_CONSISTENCY_DAQ_LIST, XCP_DAQ_EVENT_CHANNEL_TIME_UNIT_1MS, ${event["interval"]}),
+%for group in groups:
+XCP_DAQ_DEFINE_EVENT(${'"' + group["name"] + '"'}, XCP_DAQ_EVENT_CHANNEL_TYPE_DAQ | XCP_DAQ_CONSISTENCY_DAQ_LIST, XCP_DAQ_EVENT_CHANNEL_TIME_UNIT_1MS, ${group["interval_ms"]}),
 %endfor
 XCP_DAQ_END_EVENTS
 
@@ -33,8 +33,8 @@ XCP_DAQ_BEGIN_ID_LIST
 XCP_DAQ_END_ID_LIST
 
 ##    __attribute__((section(".measurements"))) volatile float values[8];
-%for meas in project["module"].get("measurements", []):
-volatile ${meas["type"]} ${meas["name"]}; // ${meas["comment"]}
+%for meas in measurements:
+volatile ${c_type(meas)} ${meas["name"]}; // ${meas["comment"]}
 %endfor
 
 enum WaveformType {
@@ -112,7 +112,7 @@ auto wg4 = WaveformGenerator(SAWTOOTH, 10, 100, amplitiude_value(AMPLITUDE_SCALE
 
 void setup() {
     // Initialize measurement variables.
-%for meas in project["module"].get("measurements", []):
+%for meas in measurements:
     ${meas["name"]} = ${get_initializer(meas)};
 %endfor
 

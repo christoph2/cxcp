@@ -1,6 +1,6 @@
 <% cmake = "$" %>\
 cmake_minimum_required(VERSION 3.16)
-project(${project['name']} LANGUAGES C CXX)
+project(${name} LANGUAGES C CXX)
 
 if(NOT DEFINED ENV{CXCP_SRC_PATH} OR "$ENV{CXCP_SRC_PATH}" STREQUAL "")
     message(FATAL_ERROR "CXCP_SRC_PATH must point to the cXCP repository root before configuring this project.")
@@ -52,12 +52,12 @@ else()
     set(CXCP_PLATFORM_LIBS pthread rt dl)
 endif()
 
-add_executable(${project['name']} main.cpp application.cpp ${cmake}{CXCP_SOURCES})
-target_include_directories(${project['name']} PRIVATE
+add_executable(${name} main.cpp application.cpp ${cmake}{CXCP_SOURCES})
+target_include_directories(${name} PRIVATE
     "${cmake}{CMAKE_CURRENT_SOURCE_DIR}" "${cmake}{CXCP_SRC_PATH}/inc" "${cmake}{CXCP_SRC_PATH}/flsemu")
-target_compile_features(${project['name']} PRIVATE c_std_11 cxx_std_17)
-target_link_libraries(${project['name']} PRIVATE ${cmake}{CXCP_PLATFORM_LIBS})
+target_compile_features(${name} PRIVATE c_std_11 cxx_std_17)
+target_link_libraries(${name} PRIVATE ${cmake}{CXCP_PLATFORM_LIBS})
 if(NOT MSVC)
-    target_compile_definitions(${project['name']} PRIVATE _GNU_SOURCE)
+    target_compile_definitions(${name} PRIVATE _GNU_SOURCE)
 endif()
-install(TARGETS ${project['name']} RUNTIME DESTINATION "${cmake}{CMAKE_CURRENT_SOURCE_DIR}/.")
+install(TARGETS ${name} RUNTIME DESTINATION "${cmake}{CMAKE_CURRENT_SOURCE_DIR}/.")
