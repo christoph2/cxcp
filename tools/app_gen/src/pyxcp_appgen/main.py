@@ -3,6 +3,7 @@ import argparse
 import json
 import logging
 import os
+import platform
 import shutil
 import sys
 import traceback
@@ -15,20 +16,16 @@ from rich.logging import RichHandler
 from rich.prompt import Prompt
 from rich.table import Table
 
-from pyxcp_appgen import utils
+from pyxcp_appgen import utils, v2
 from pyxcp_appgen.arduino import ArduinoManager
 from pyxcp_appgen.cxcp_config_defaults import DEFAULT_SPEC_PATH, render_xcp_config
 from pyxcp_appgen.pc import (
     PcManager,
     assign_measurement_addresses,
     assign_pe_rva_addresses,
-    normalize_pc_config,
 )
 from pyxcp_appgen.renderer import Renderer
 from pyxcp_appgen.state import ProjectState
-
-VALID_TRANSPORTS = ("SXI", "CAN", "ETH", "BTH")
-VALID_TARGETS = ("arduino", "pc")
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATES_DIR = os.path.join(SCRIPT_DIR, "templates")
@@ -37,6 +34,10 @@ TEMPLATES_DIR = os.path.join(SCRIPT_DIR, "templates")
 class AppGenerator:
     """
     Generator für A2L- und Arduino-Quellcode basierend auf einem JSON-Modell.
+
+    Akzeptiert das flache V2-Format sowie das legacy ``project.module.*``-Format
+    (siehe ``pyxcp_appgen.v2``); intern arbeitet der Generator ausschließlich
+    auf dem kanonischen Modell.
     """
 
     def __init__(
@@ -46,40 +47,86 @@ class AppGenerator:
         fqbn: str | None = None,
         select_board: bool = True,
         prepare_files: bool = True,
+        verbose: bool = False,
     ) -> None:
         self.logger = logging.getLogger("rich")
 
         self.project_config_file: Path = Path(json_file).absolute()
         self.base_dir: Path = self.project_config_file.parent.absolute()
-        self.sketch_pth: Path = self.base_dir / "sketch"
-        self.sketch_ino: Path = self.sketch_pth / "sketch.ino"
-        self.elf_file: Path = self.sketch_pth / "arduino-build" / "sketch.ino.elf"
+
+        raw_model = utils.load_config_json(self.project_config_file)
+        self.model: dict[str, Any] = v2.load_and_normalize(
+            raw_model,
+            self.project_config_file.stem,
+        )
+        self.target = self.model["target"]
+        self.transport = self.model["transport"]
+        project_name = self.model["name"]
+
+        # Output root: V1 'sketch' fixed directory for Arduino, configurable via
+        # 'output_dir' for both targets (docs/schema-v2-proposal.md §2).
+        if self.target == "pc":
+            output_dir = self.model.get("output_dir") or f"generated/{project_name}"
+        else:
+            output_dir = self.model.get("output_dir") or "sketch"
+        self.output_path: Path = self.base_dir / output_dir
+        self.sketch_pth: Path = self.output_path
+        # arduino-cli requires the sketch main file to carry the sketch folder's name
+        # (historically always "sketch/sketch.ino"; custom output_dir folders renamed
+        # it).
+        self.sketch_ino: Path = self.sketch_pth / f"{self.sketch_pth.name}.ino"
+        # arduino-cli names the ELF after the full sketch file: "<folder>.ino.elf".
+        self.elf_file: Path = (
+            self.sketch_pth / "arduino-build" / f"{self.sketch_ino.name}.elf"
+        )
+
         self.cli_port = port
         self.cli_fqbn = fqbn
 
+        self.output_path.mkdir(parents=True, exist_ok=True)
         self.state = ProjectState(self.sketch_pth / ".project-state.json")
 
-        self.data_model = utils.load_config_json(self.project_config_file)
-        self.set_defaults()
+        if self.target == "arduino":
+            # Remove a main file left behind by the previous fixed "sketch.ino" naming;
+            # a second .ino in the folder would be merged into the translation unit.
+            legacy_main = self.sketch_pth / "sketch.ino"
+            if legacy_main != self.sketch_ino and legacy_main.exists():
+                legacy_main.unlink()
+                self.logger.info(f"Removed obsolete sketch file: {legacy_main}")
+
+        self.a2l_file = self.sketch_pth / f"{project_name}.a2l"
+        self.xcp_rec_config_file = self.sketch_pth / "xcp_rec_config.json"
+        self.xcp_config_file = self.output_path / "xcp_config.h"
+
         self.arduino_manager = (
-            ArduinoManager(self.sketch_pth) if self.target == "arduino" else None
+            ArduinoManager(self.sketch_pth, verbose=verbose)
+            if self.target == "arduino" else None
         )
+        self._resolve_endianness()
         if prepare_files and self.target == "arduino":
             self._ensure_xcp_header()
         if prepare_files:
             self._ensure_xcp_config()
 
-        if select_board and self.data_model.get(
-                "target",
-                "arduino",
-        ).lower() == "arduino":
+        if select_board and self.target == "arduino":
             self._handle_board_selection()
 
         self.symbol_addresses: dict[str, int] = {}
-        self.renderer = Renderer(TEMPLATES_DIR, self.data_model, self.symbol_addresses)
+        self.renderer = Renderer(TEMPLATES_DIR, self.model, self.symbol_addresses)
 
     def __del__(self) -> None:
-        self.state.save()
+        state = getattr(self, "state", None)
+        if state is not None:
+            state.save()
+
+    def _resolve_endianness(self) -> None:
+        """Detect target byte order once; stored short ('MSB_LAST'/'MSB_FIRST') or
+        None."""
+        if self.target == "pc" and sys.platform == "win32":
+            order = utils.get_byte_order_from_pe(self.elf_file)
+        else:
+            order = utils.get_byte_order_from_elf(self.elf_file)
+        self.model["endianness"] = order
 
     def _handle_board_selection(self) -> None:
         available_boards: dict[str, str] = {}
@@ -131,74 +178,20 @@ class AppGenerator:
             self.logger.error("No board selected or discovered. Cannot proceed.")
             raise RuntimeError("Board selection is required.")
 
-    def set_defaults(self) -> None:
-        self.sketch_pth.mkdir(parents=True, exist_ok=True)
-        self.data_model = utils.normalize_model(
-            self.data_model,
-            self.project_config_file.stem,
-        )
-        self.target = str(self.data_model.get("target", "arduino")).lower()
-        if self.target not in VALID_TARGETS:
-            raise ValueError(
-                f"Invalid target {self.target!r}. Choose one of {VALID_TARGETS!r}.",
-            )
-        project = self.data_model["project"]
-        project_name = project["name"]
-        if self.target == "pc":
-            self.pc_config = normalize_pc_config(self.data_model.setdefault("pc", {}))
-            self.data_model["pc"] = self.pc_config
-            self.transport = self.pc_config["transport"]
-            output_dir = self.data_model.get("output_dir", f"generated/{project_name}")
-            self.output_path = self.base_dir / output_dir
-            if sys.platform == "win32":
-                self.data_model["protocol"][
-                    "byte_order"
-                ] = utils.get_byte_order_from_pe(self.elf_file)
-            else:
-                self.data_model["protocol"][
-                    "byte_order"
-                ] = utils.get_byte_order_from_elf(self.elf_file)
-        else:
-            arduino = self.data_model["arduino"]
-            self.transport = arduino["transport"].upper()
-            self.output_path = self.sketch_pth
-            self.data_model["protocol"]["byte_order"] = utils.get_byte_order_from_elf(
-                self.elf_file,
-            )
-        self.data_model["protocol"]["address_granularity"] = "ADDRESS_GRANULARITY_BYTE"
-        if self.transport not in VALID_TRANSPORTS:
-            self.logger.error(
-                f"Invalid transport {self.transport!r}. Choose one of  "
-                f"{VALID_TRANSPORTS!r}.",
-            )
-            raise ValueError(f"Invalid transport {self.transport!r}.")
-        module = project.get("module")
-        if not module:
-            raise ValueError("No 'module' configuration found in 'project'.")
-
-        try:
-            module["events"] = utils.validate_events(module.get("events"))
-            module["mod_common"] = utils.validate_mod_common(module.get("mod_common"))
-        except ValueError as e:
-            self.logger.error(f"Configuration validation failed: {e}")
-            raise
-
-        module.setdefault("includes", ["XCP_104.aml"])
-
-        self.a2l_file = self.sketch_pth / f"{project_name}.a2l"
-        self.xcp_rec_config_file = self.sketch_pth / "xcp_rec_config.json"
-        self.xcp_config_file = self.output_path / "xcp_config.h"
-
     def save_defaults(self) -> None:
-        """Persist the normalized model so it can be edited as a complete template."""
+        """Persist the normalized canonical model so it can be edited as a template."""
         self.project_config_file.write_text(
-            json.dumps(self.data_model, indent=2, ensure_ascii=False) + "\n",
+            json.dumps(
+                v2.canonical_for_export(self.model),
+                indent=2,
+                ensure_ascii=False,
+            ) + "\n",
             encoding="utf-8",
         )
         self.logger.info(f"Saved completed configuration: {self.project_config_file}")
 
     def _ensure_xcp_header(self) -> None:
-        """Ensure xcp.h is present in sketch/ and tracked for changes."""
+        """Ensure xcp.h is present in the sketch root and tracked for changes."""
         dest = self.sketch_pth / "xcp.h"
         env_root = os.environ.get("CXCP_SRC_PATH")
         source = Path(env_root) / "tools" / "xcp.h" if env_root else None
@@ -234,67 +227,90 @@ class AppGenerator:
         needs_regen = (
             force
             or not dest.exists()
-            # or self.state.file_is_modified(dest)
             or self.state.file_is_modified(spec_path)
             or self.state.file_is_modified(self.project_config_file)
         )
-        project = self.data_model.get("project", {})
-        num_events = 0
-        if project:
-            module = project.get("module", {})
-            if module:
-                events = module.get("events")
-                if events:
-                    num_events = len(events)
-        extras = {"XCP_DAQ_MAX_EVENT_CHANNEL": num_events}
+        overrides = {}
+        if self.target == "pc":
+            platform_name = platform.platform()
+        elif self.target == "arduino":
+            platform_name = "Arduino"
+            boards = getattr(self.state, "boards", None)
+            if boards is not None:
+                selected_board = list(boards.get("selected", {}).values())
+                if selected_board:
+                    platform_name += f" ({selected_board[0]})"
+        else:
+            platform_name = self.target
 
-        # {"type": "bool", "name": "XCP_DAQ_ENABLE_ALTERNATING", "default": False,
-        # "group": "daq"}
-        # {"type": "int", "name": "XCP_DAQ_MAX_EVENT_CHANNEL", "default": "3",
-        # "group": "daq"},
+        platform_display_name = (
+            f"BlueParrot XCPon{self.transport} -- platform: {platform_name}"
+        )
+        overrides["XCP_GET_ID_0"] = platform_display_name
+        overrides["XCP_GET_ID_1"] = platform_display_name
 
+        extras = {"XCP_DAQ_MAX_EVENT_CHANNEL": len(self.model["groups"])}
+        protocol = self.model.get("protocol", {})
+
+        if self.target == "pc":
+            overrides["XCP_ENABLE_ADDRESS_MAPPER"] = True
+        extra_commands = []
+        if protocol:
+            block_mode = protocol.get("block_mode", {})
+            slave_bm = block_mode.get("slave", False)
+            master_bm = block_mode.get("master", {"max_bs": 0, "min_st": 0})
+            if master_bm.get("max_bs", 0) > 0:
+                overrides["XCP_MAX_BS"] = master_bm.get("max_bs", 0)
+                overrides["XCP_MIN_ST"] = master_bm.get("min_st", 0)
+                overrides["XCP_ENABLE_MASTER_BLOCKMODE"] = "XCP_ON"
+                overrides["XCP_ENABLE_CAL_COMMANDS"] = "XCP_ON"
+                extra_commands.append("DOWNLOAD_NEXT")
+            if slave_bm:
+                overrides["XCP_ENABLE_SLAVE_BLOCKMODE"] = "XCP_ON"
+                overrides["XCP_ENABLE_CAL_COMMANDS"] = "XCP_ON"
         if needs_regen:
             render_xcp_config(
                 dest,
                 self.transport,
-                optional_commands=self.data_model["optional_commands"],
-                # "XCP_ENABLE_CHECK_MEMORY_ACCESS": True
-                overrides={
-                    "XCP_ENABLE_ADDRESS_MAPPER": True,
-                } if self.target == "pc" else None,
+                optional_commands=self.model["optional_commands"] + extra_commands,
+                overrides=overrides,
                 extras=extras,
             )
             self.logger.info(f"Generated cXCP config header: {dest}")
         self.state.update_hash(dest)
         self.state.update_hash(spec_path)
 
+    def _assign_pc_addresses(self) -> None:
+        """Deterministically map PC measurement virtual addresses (idempotent)."""
+        measurements = self.model["measurements"]
+        self.symbol_addresses = assign_measurement_addresses(
+            measurements,
+            self.model["segments"],
+        )
+        pe_symbols = self.model.get("pe_symbols")
+        if pe_symbols:
+            pe_file = self.base_dir / pe_symbols["file"]
+            rvas = utils.load_symbol_addresses_from_pe(
+                pe_file,
+                list(pe_symbols["aliases"].values()),
+            )
+            self.symbol_addresses.update(
+                assign_pe_rva_addresses(
+                    measurements,
+                    self.model["segments"],
+                    rvas,
+                    pe_symbols["rva_base"],
+                    pe_symbols["aliases"],
+                    pe_symbols["required"],
+                ),
+            )
+        self.renderer.symbol_addresses = self.symbol_addresses
+
     def generate(self, force: bool = False) -> None:
         """Generates the target-specific application sources."""
         if self.target == "pc":
-            measurements = self.renderer.get_measurements()
-            self.symbol_addresses = assign_measurement_addresses(
-                measurements,
-                self.pc_config["segments"],
-            )
-            pe_symbols = self.pc_config.get("pe_symbols")
-            if pe_symbols:
-                pe_file = self.base_dir / pe_symbols["file"]
-                rvas = utils.load_symbol_addresses_from_pe(
-                    pe_file,
-                    list(pe_symbols["aliases"].values()),
-                )
-                self.symbol_addresses.update(
-                    assign_pe_rva_addresses(
-                        measurements,
-                        self.pc_config["segments"],
-                        rvas,
-                        pe_symbols["rva_base"],
-                        pe_symbols["aliases"],
-                        pe_symbols["required"],
-                    ),
-                )
-            self.renderer.symbol_addresses = self.symbol_addresses
-            self.renderer.render_pc_project(self.output_path, self.pc_config)
+            self._assign_pc_addresses()
+            self.renderer.render_pc_project(self.output_path)
             self.logger.info("PC project successfully generated.")
             return
 
@@ -311,6 +327,10 @@ class AppGenerator:
             self.generate(force=force)
             PcManager(self.output_path).build()
             return
+
+        # Ensure sources exist and match the current configuration even when
+        # 'build' is invoked standalone (mirrors the PC branch above).
+        self.generate(force=force)
 
         user_code = self.sketch_pth / "user_code.ino"
         if not user_code.exists():
@@ -339,6 +359,12 @@ class AppGenerator:
                     "Arduino manager is unavailable for an Arduino target.",
                 )
             self.arduino_manager.build(fqbn)
+            if not self.elf_file.exists():
+                raise RuntimeError(
+                    f"arduino-cli finished but the expected ELF {self.elf_file} is "
+                    "missing — inspect the build directory for the actual artifact "
+                    "name.",
+                )
             self.state.update_last_built_fqbn(fqbn)
             self.state.update_hash(self.elf_file)
             self.state.update_hash(self.sketch_ino)
@@ -350,7 +376,9 @@ class AppGenerator:
     def create_a2l_artifacts(self, force: bool = False) -> None:
         """Extracts symbols and generates A2L + pyXCP config."""
         if self.target == "pc":
-            self.renderer.symbol_addresses = self.symbol_addresses
+            # Re-derive the deterministic address map so a standalone 'a2l'
+            # run (fresh process) stays consistent with 'generate'.
+            self._assign_pc_addresses()
             self.renderer.render_a2l(self.output_path / self.a2l_file.name)
             self.renderer.render_xcp_rec_config(
                 self.output_path / self.xcp_rec_config_file.name,
@@ -391,7 +419,9 @@ class AppGenerator:
             raise RuntimeError("No board or port selected. Upload not possible.")
         port, fqbn = next(iter(selected.items()))
         if self.arduino_manager is None:
-            raise RuntimeError("Arduino manager is unavailable for an Arduino target.")
+            raise RuntimeError(
+                "Arduino manager is unavailable for an Arduino target.",
+            )
         self.arduino_manager.upload(fqbn, port)
         self.logger.info("Upload successful.")
 
@@ -400,7 +430,9 @@ class AppGenerator:
             PcManager(self.output_path).clean()
             return
         if self.arduino_manager is None:
-            raise RuntimeError("Arduino manager is unavailable for an Arduino target.")
+            raise RuntimeError(
+                "Arduino manager is unavailable for an Arduino target.",
+            )
         self.arduino_manager.clean()
 
     def load_symbol_addresses(self) -> None:
@@ -450,8 +482,12 @@ def main() -> None:
     )
 
     parser = argparse.ArgumentParser(description="Generate app code from JSON model.")
-    parser.add_argument("json_model", help="Path to the a2l_model.json file")
+    parser.add_argument("json_model", help="Path to the project JSON model file")
     parser.add_argument("--port", help="Serial port of the Arduino board (e.g., COM4)")
+    parser.add_argument(
+        "-v", "--verbose", action="store_true",
+        help="Show verbose arduino-cli output for build and upload",
+    )
     parser.add_argument(
         "--fqbn",
         help="Fully qualified board name for arduino-cli (e.g., arduino:avr:uno)",
@@ -483,6 +519,10 @@ def main() -> None:
 
     subparsers.add_parser("upload", help="Upload the sketch to the board")
     subparsers.add_parser("clean", help="Clean build artifacts")
+    subparsers.add_parser(
+        "migrate",
+        help="Rewrite the JSON model in place using the V2 format",
+    )
 
     parser.add_argument(
         "--force",
@@ -493,9 +533,27 @@ def main() -> None:
         "save-defaults",
         help="Complete and save the configuration model",
     )
+    for subparser in subparsers.choices.values():
+        subparser.add_argument(
+            "-v", "--verbose", action="store_true", default=argparse.SUPPRESS,
+            help="Show verbose arduino-cli output for build and upload",
+        )
 
     args = parser.parse_args()
     try:
+        if args.command == "migrate":
+            model_path = Path(args.json_model).absolute()
+            document = utils.load_config_json(model_path)
+            canonical = v2.migrate_document(document, model_path.stem)
+            model_path.write_text(
+                json.dumps(canonical, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            logging.getLogger("rich").info(
+                f"Migrated configuration to V2 format: {model_path}",
+            )
+            return
+
         if args.command == "save-defaults":
             gen = AppGenerator(
                 args.json_model,
@@ -507,7 +565,9 @@ def main() -> None:
             gen.save_defaults()
             return
 
-        gen = AppGenerator(args.json_model, port=args.port, fqbn=args.fqbn)
+        gen = AppGenerator(
+            args.json_model, port=args.port, fqbn=args.fqbn, verbose=args.verbose,
+        )
         force = getattr(args, "force", False)
 
         if args.command == "generate":

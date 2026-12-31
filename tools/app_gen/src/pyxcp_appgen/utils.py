@@ -1,10 +1,10 @@
-from enum import IntEnum
 import json
 import logging
+import subprocess
+from enum import Enum
 from hashlib import sha256
 from pathlib import Path
-from typing import Any
-from enum import Enum
+from typing import Any, TypedDict
 
 from objutils.elf import ElfParser
 
@@ -30,23 +30,107 @@ class ByteOrder(Enum):
 
 
 # Type definitions for clarity
-TYPES: dict[str, str] = {
-    "uint8": "UBYTE", "int8": "SBYTE", "uint16": "UWORD", "int16": "SWORD",
-    "uint32": "ULONG", "int32": "SLONG", "uint64": "A_UINT64", "int64": "A_INT64",
-    "float16": "FLOAT16_IEEE", "float": "FLOAT32_IEEE", "double": "FLOAT64_IEEE",
+# Single source of truth for every data type used across generators:
+#   asam - A2L dataType keyword (MEASUREMENT/CHARACTERISTIC blocks)
+#   code - pyXCP recorder type code (xcp_rec_config.json)
+#   c    - C type used in generated sources
+#   size - object size in bytes (address allocation)
+#   init - C initializer literal
+class TypeSpec(TypedDict):
+    asam: str
+    code: str
+    c: str
+    size: int
+    init: str
+
+
+TYPE_TABLE: dict[str, TypeSpec] = {
+    "uint8": {"asam": "UBYTE", "code": "U8", "c": "uint8_t", "size": 1, "init": "0"},
+    "int8": {"asam": "SBYTE", "code": "I8", "c": "int8_t", "size": 1, "init": "0"},
+    "uint16": {
+        "asam": "UWORD",
+        "code": "U16",
+        "c": "uint16_t",
+        "size": 2,
+        "init": "0U",
+    },
+    "int16": {"asam": "SWORD", "code": "I16", "c": "int16_t", "size": 2, "init": "0"},
+    "uint32": {
+        "asam": "ULONG",
+        "code": "U32",
+        "c": "uint32_t",
+        "size": 4,
+        "init": "0UL",
+    },
+    "int32": {"asam": "SLONG", "code": "I32", "c": "int32_t", "size": 4, "init": "0"},
+    "uint64": {
+        "asam": "A_UINT64",
+        "code": "U64",
+        "c": "uint64_t",
+        "size": 8,
+        "init": "0ULL",
+    },
+    "int64": {"asam": "A_INT64", "code": "I64", "c": "int64_t", "size": 8, "init": "0"},
+    "float16": {
+        "asam": "FLOAT16_IEEE",
+        "code": "F16",
+        "c": "float",
+        "size": 2,
+        "init": "0.0",
+    },
+    "float": {
+        "asam": "FLOAT32_IEEE",
+        "code": "F32",
+        "c": "float",
+        "size": 4,
+        "init": "0.0f",
+    },
+    "double": {
+        "asam": "FLOAT64_IEEE",
+        "code": "F64",
+        "c": "double",
+        "size": 8,
+        "init": "0.0",
+    },
 }
 
-INITIALIZERS: dict[str, str] = {
-    "uint8": "0", "int8": "0", "uint16": "0U", "int16": "0",
-    "uint32": "0UL", "int32": "0", "uint64": "0ULL", "int64": "0",
-    "float16": "0.0", "float": "0.0f", "double": "0.0",
-}
+TYPES: dict[str, str] = {name: spec["asam"] for name, spec in TYPE_TABLE.items()}
+TYPE_MAP_A2L: dict[str, str] = {name: spec["code"] for name, spec in TYPE_TABLE.items()}
+INITIALIZERS: dict[str, str] = {name: spec["init"] for name, spec in TYPE_TABLE.items()}
+C_TYPES: dict[str, str] = {name: spec["c"] for name, spec in TYPE_TABLE.items()}
+TYPE_SIZES: dict[str, int] = {name: spec["size"] for name, spec in TYPE_TABLE.items()}
 
-TYPE_MAP_A2L: dict[str, str] = {
-    "uint8": "U8", "int8": "I8", "uint16": "U16", "int16": "I16",
-    "uint32": "U32", "int32": "I32", "uint64": "U64", "int64": "I64",
-    "float16": "F16", "float": "F32", "double": "F64",
+# A2L MOD_COMMON block: byte order comes from the detected target endianness,
+# alignment constants are architectural defaults (see
+# docs/config_parameter_overview.md).
+MOD_COMMON_ALIGNMENT_DEFAULTS: dict[str, int] = {
+    "alignment_byte": 1,
+    "alignment_word": 2,
+    "alignment_long": 4,
+    "alignment_float16_ieee": 2,
+    "alignment_float32_ieee": 4,
+    "alignment_float64_ieee": 8,
+    "alignment_int64": 8,
 }
+MOD_COMMON_ALIGNMENTS = tuple(
+    (key.upper().replace("_", " "), value)
+        for key, value in MOD_COMMON_ALIGNMENT_DEFAULTS.items()
+)
+MOD_COMMON_DEFAULT_BYTE_ORDER = ByteOrder.LITTLE_ENDIAN.value
+
+
+def check_program(prog: str, args=None) -> str | None:
+    """Checks if a program can be executed successfully.
+
+    Returns the output of the program if successful, None otherwise.
+    """
+    if args is None:
+        args = []
+    try:
+        result = subprocess.check_output([prog] + args, text=True)
+        return result
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return None
 
 
 def sha256_hash_of_file(file_name: str | Path) -> str | None:
@@ -66,7 +150,9 @@ def get_byte_order_from_elf(elf_file: Path) -> str | None:
         return None
     try:
         ep = ElfParser(str(elf_file))
-        return ByteOrder.from_string(ep.endianess).value
+        byte_order = ByteOrder.from_string(ep.endianess).value
+        ep.close()
+        return byte_order
     except Exception as e:
         logging.getLogger("rich").error(f"Failed to get byte order from ELF: {e}")
         return None
@@ -74,7 +160,7 @@ def get_byte_order_from_elf(elf_file: Path) -> str | None:
 
 def get_byte_order_from_pe(pe_file: Path) -> ByteOrder:
     """Determines the byte order of a PE file."""
-
+    pe_file = Path(pe_file)
     return ByteOrder.LITTLE_ENDIAN  # For the sake of simplicity,
     # assume PE files are little-endian.
 
@@ -108,6 +194,7 @@ def load_symbol_addresses_from_elf(elf_file: Path, symbol_list: list[str]) -> di
             logger.info(f"Symbols not found in ELF: {sorted(missing)}")
         else:
             logger.info("All symbols found in ELF.")
+        ep.close()
         return symbol_addresses
     except Exception as e:
         logger.error(f"ELF symbol query failed: {e}")
@@ -220,11 +307,8 @@ def validate_events(events: list[dict[str, Any]] | None) -> list[dict[str, Any]]
 def validate_mod_common(mod_common: dict[str, Any] | None) -> dict[str, Any]:
     """Validates and completes mod_common configuration with defaults."""
     logger = logging.getLogger("rich")
-    defaults = {
-        "byte_order": "MSB_LAST", "alignment_byte": 1, "alignment_word": 2,
-        "alignment_long": 4, "alignment_float16_ieee": 2, "alignment_float32_ieee": 4,
-        "alignment_float64_ieee": 8, "alignment_int64": 8,
-    }
+    defaults: dict[str, str | int] = {"byte_order": MOD_COMMON_DEFAULT_BYTE_ORDER}
+    defaults.update(MOD_COMMON_ALIGNMENT_DEFAULTS)
     if not mod_common:
         logger.warning("No mod_common configuration found. Adding defaults.")
         return defaults
@@ -234,6 +318,39 @@ def validate_mod_common(mod_common: dict[str, Any] | None) -> dict[str, Any]:
             logger.info(f"Setting default for mod_common: '{key}': {value}")
             mod_common[key] = value
     return mod_common
+
+
+def normalize_protocol(protocol: Any) -> dict[str, Any]:
+    """Complete protocol settings without changing the supplied object."""
+    if protocol is None:
+        protocol = {}
+    if not isinstance(protocol, dict):
+        raise TypeError("'protocol' configuration must be an object.")
+    result = dict(protocol)
+    timeouts = result.get("timeouts", {})
+    if not isinstance(timeouts, dict):
+        raise TypeError("'protocol.timeouts' configuration must be an object.")
+    result["timeouts"] = dict(timeouts)
+    result.setdefault("version", PROTOCOL_DEFAULT.version)
+    result.setdefault("max_cto", PROTOCOL_DEFAULT.max_cto)
+    result.setdefault("max_dto", PROTOCOL_DEFAULT.max_dto)
+    for key, value in PROTOCOL_DEFAULT.timeouts.as_dict().items():
+        result["timeouts"].setdefault(key, value)
+    block_mode = result.get("block_mode", {})
+    """
+    "BLOCK" taggedstruct {
+        "SLAVE";                                          /* Slave Block Mode 
+        supported */
+        "MASTER" struct {                                 /* Master Block Mode 
+        supported */
+          uchar;                                          /* MAX_BS */
+          uchar;                                          /* MIN_ST */
+        };
+    """
+    block_mode.setdefault("slave", False)
+    block_mode.setdefault("master", {"max_bs": 0, "min_st": 0})
+    result["block_mode"] = dict(block_mode)
+    return result
 
 
 def normalize_model(data_model: dict[str, Any], project_name: str = "xcp_app") -> dict[
@@ -246,7 +363,7 @@ def normalize_model(data_model: dict[str, Any], project_name: str = "xcp_app") -
         default_optional_commands(),
     )
     if not isinstance(optional_commands, list):
-        raise TypeError("'optional_commands' must be a list of command names.")
+        raise ValueError("'optional_commands' must be a list of command names.")
     data_model["optional_commands"] = normalize_optional_commands(
         optional_commands,
     )
@@ -281,6 +398,20 @@ def normalize_model(data_model: dict[str, Any], project_name: str = "xcp_app") -
     module.setdefault("optional_commands", data_model["optional_commands"])
     module["mod_common"] = validate_mod_common(module.get("mod_common"))
     module["events"] = validate_events(module.get("events"))
+
+    for characteristic in module.get("characteristics") or []:
+        if isinstance(
+                characteristic,
+                dict,
+        ) and "name" not in characteristic and "id" in characteristic:
+            characteristic["name"] = characteristic["id"]
+
+    # Target-specific transport defaults so a bare {} model stays runnable.
+    target = str(data_model.get("target", "arduino")).lower()
+    if target == "pc":
+        data_model.setdefault("pc", {}).setdefault("transport", "ETH")
+    else:
+        data_model.setdefault("arduino", {}).setdefault("transport", "SXI")
 
     measurements = module.setdefault(
         "measurements", [
@@ -327,14 +458,7 @@ def normalize_model(data_model: dict[str, Any], project_name: str = "xcp_app") -
             group["measurements"] = group["ref_measurements"]
         group.setdefault("measurements", [])
 
-    protocol = data_model.setdefault("protocol", {})
-    timeouts = protocol.setdefault("timeouts", {})
-
-    protocol.setdefault("version", PROTOCOL_DEFAULT.version)
-    protocol.setdefault("max_cto", PROTOCOL_DEFAULT.max_cto)
-    protocol.setdefault("max_dto", PROTOCOL_DEFAULT.max_dto)
-    for key, value in PROTOCOL_DEFAULT.timeouts.as_dict().items():
-        timeouts.setdefault(key, value)
+    data_model["protocol"] = normalize_protocol(data_model.get("protocol"))
 
     return data_model
 
