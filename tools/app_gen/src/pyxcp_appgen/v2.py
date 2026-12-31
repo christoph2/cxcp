@@ -30,8 +30,29 @@ from .pc import _number, normalize_segments, validate_pe_symbols
 
 LOGGER = logging.getLogger("rich")
 
-VALID_TARGETS = ("arduino", "pc")
+VALID_TARGETS = ("arduino", "pc", "pico", "esp32")
 VALID_TRANSPORTS = ("SXI", "CAN", "ETH", "BTH")
+VALID_FRAMEWORKS = ("platformio", "esp_idf")
+
+# Transport layer support per microcontroller target/backend. The entries mirror
+# the transport implementations shipped in the cXCP repository:
+#   * Raspberry Pi Pico: SXI over USB-CDC only (src/tl/sxi/pico_cdc.c).
+#   * ESP32 + PlatformIO (Arduino framework): SXI serial and Bluetooth LE
+#     (src/tl/sxi/arduino_serial.cpp, src/tl/bt/ardbt.cpp via tools/xcp.h).
+#   * ESP32 + ESP-IDF: XCP-on-Ethernet/UDP (src/tl/eth/esp32.c).
+TARGET_TRANSPORTS = {
+    "pico": ("SXI",),
+    ("esp32", "platformio"): ("SXI", "BTH"),
+    ("esp32", "esp_idf"): ("ETH",),
+}
+
+# Default boards per platform when the model does not specify one. The ESP32
+# default matches examples/pio's classic DevKit V1 environment; switch to a
+# native-USB board (e.g. "esp32-s3-devkitc-1") via the "board" key.
+DEFAULT_BOARDS = {
+    "pico": "pico",
+    ("esp32", "platformio"): "esp32doit-devkit-v1",
+}
 
 V2_MARKER_KEYS = ("measurements", "characteristics", "groups", "segments")
 
@@ -55,19 +76,113 @@ def is_v2_model(data: Dict[str, Any]) -> bool:
     return bool(markers) or "project" not in data
 
 
-def _check_target_transport(target: Any, transport: Any) -> tuple[str, str]:
+def _normalize_framework(target: str, raw: Any) -> str | None:
+    """Validate the optional 'framework' key (ESP32 backend selection)."""
+    if raw is None:
+        return "platformio" if target == "esp32" else None
+    if not isinstance(raw, str):
+        raise ValueError("'framework' must be a string.")
+    framework = raw.strip().lower()
+    if framework not in VALID_FRAMEWORKS:
+        raise ValueError(
+            f"Invalid framework {raw!r}. Choose one of {VALID_FRAMEWORKS!r}."
+        )
+    if target != "esp32":
+        raise ValueError("'framework' requires target 'esp32'.")
+    return framework
+
+
+def _transport_choices(target: str, framework: str | None) -> tuple[str, ...] | None:
+    """Valid transports for a target/backend combination, or None if unrestricted."""
+    if target == "arduino":
+        return None  # every transport is available through the generic Arduino path
+    if target == "pc":
+        return ("ETH",)
+    if target == "pico":
+        return TARGET_TRANSPORTS["pico"]
+    return TARGET_TRANSPORTS[(target, framework or "platformio")]
+
+
+def _default_transport(target: str, framework: str | None) -> str:
+    choices = _transport_choices(target, framework)
+    if choices is None:
+        return "SXI"
+    if "ETH" in choices and target == "pc":
+        return "ETH"
+    return choices[0]
+
+
+def _transport_hint(target: str, framework: str | None, transport: str) -> str:
+    """Actionable advice for rejected transport/framework combinations."""
+    if target == "esp32" and transport == "CAN":
+        return (
+            "CAN on ESP32 requires vendor CAN libraries (e.g. MCP2515); use the "
+            "generic 'arduino' target with those libraries installed instead."
+        )
+    if target == "esp32" and framework == "platformio" and transport == "ETH":
+        return (
+            "XCP-on-Ethernet for ESP32 is provided by the ESP-IDF backend; set "
+            "'framework': \"esp_idf\" or use target 'pc'."
+        )
+    if target == "esp32" and framework == "esp_idf" and transport in ("SXI", "BTH"):
+        return (
+            "Serial/Bluetooth transports are provided by the PlatformIO backend; "
+            "set 'framework': \"platformio\"."
+        )
+    if target == "pico":
+        return "The Raspberry Pi Pico target provides SXI over USB-CDC only."
+    return ""
+
+
+def _check_target_transport(
+        target: Any, transport: Any, framework: Any = None,
+) -> tuple[str, str, str | None]:
     target = str(target or "arduino").lower()
     if target not in VALID_TARGETS:
         raise ValueError(f"Invalid target {target!r}. Choose one of {VALID_TARGETS!r}.")
-    if target == "pc":
-        # The PC target deliberately has no board transports besides Ethernet.
-        if transport is not None and str(transport).upper() != "ETH":
-            raise ValueError("The PC target currently supports only transport = 'ETH'.")
-        return target, "ETH"
-    resolved = str(transport or "SXI").upper()
+    framework = _normalize_framework(target, framework)
+
+    choices = _transport_choices(target, framework)
+    if transport is None:
+        return target, _default_transport(target, framework), framework
+    resolved = str(transport).upper()
     if resolved not in VALID_TRANSPORTS:
         raise ValueError(f"Invalid transport {resolved!r}. Choose one of {VALID_TRANSPORTS!r}.")
-    return target, resolved
+    if choices is not None and resolved not in choices:
+        hint = _transport_hint(target, framework, resolved)
+        message = (
+            f"Target {target!r}"
+            + (f" with framework {framework!r}" if framework else "")
+            + f" does not support transport {resolved!r}; valid options: {choices!r}."
+        )
+        if hint:
+            message = f"{message} {hint}"
+        raise ValueError(message)
+    return target, resolved, framework
+
+
+def _normalize_board(target: str, framework: str | None, raw: Any) -> str | None:
+    """Validate the optional 'board' key (Pico PICO_BOARD / PlatformIO board id)."""
+    if raw is None:
+        if target == "pico":
+            return DEFAULT_BOARDS["pico"]
+        if (target, "platformio") == (target, framework) and framework == "platformio":
+            return DEFAULT_BOARDS[(target, "platformio")]
+        return None
+    if not isinstance(raw, str) or not raw.strip():
+        raise ValueError("'board' must be a non-empty string.")
+    if target == "arduino":
+        raise ValueError(
+            "'board' is not used by the arduino target; select boards with --fqbn/--port."
+        )
+    if target == "pc":
+        raise ValueError("'board' requires target 'pico' or 'esp32'.")
+    if target == "esp32" and framework == "esp_idf":
+        raise ValueError(
+            "'board' is controlled by sdkconfig for the esp_idf framework; remove it or "
+            "switch to 'framework': \"platformio\"."
+        )
+    return raw.strip()
 
 
 def _normalize_output_dir(value: Any) -> str | None:
@@ -174,7 +289,9 @@ def normalize_v2_characteristics(raw: Any) -> List[Dict[str, Any]]:
 
 
 def _allocate_event_number(preferred: Any, taken: set[int]) -> int:
-    if isinstance(preferred, int) and not isinstance(preferred, bool) and preferred >= 0:
+    if preferred is not None:
+        if isinstance(preferred, bool) or not isinstance(preferred, int) or preferred < 0:
+            raise ValueError(f"Event number {preferred!r} must be a non-negative integer.")
         if preferred in taken:
             raise ValueError(f"Duplicate event number: {preferred}.")
         return preferred
@@ -191,6 +308,11 @@ def normalize_v2_groups(raw: Any, measurement_names: List[str]) -> List[Dict[str
     groups: List[Dict[str, Any]] = []
     taken: set[int] = set()
     seen_names = set()
+    reserved = {
+        item["event"] for item in raw
+        if isinstance(item, dict) and isinstance(item.get("event"), int)
+        and not isinstance(item["event"], bool) and item["event"] >= 0
+    }
     for index, item in enumerate(raw):
         if not isinstance(item, dict):
             raise TypeError(f"groups[{index}] must be an object.")
@@ -212,11 +334,15 @@ def normalize_v2_groups(raw: Any, measurement_names: List[str]) -> List[Dict[str
                 LOGGER.warning("Group %r references unknown measurement %r.", name, member_name)
             members.append(member_name)
 
-        event = _allocate_event_number(item.get("event"), taken)
+        preferred = item.get("event")
+        event = _allocate_event_number(preferred, taken if preferred is not None else taken | reserved)
+        if event > 254:
+            raise ValueError(f"group {name!r}.event must be between 0 and 254.")
         taken.add(event)
         interval_ms = _take_alias(item, "interval_ms", "interval", default=10)
         if isinstance(interval_ms, bool) or not isinstance(interval_ms, int) or interval_ms < 0:
             raise ValueError(f"group {name!r}.interval_ms must be a non-negative integer.")
+        utils.event_cycle(interval_ms)
 
         groups.append({
             "name": name,
@@ -238,6 +364,7 @@ def default_v2_measurement() -> Dict[str, Any]:
         "name": "measurement",
         "type": "uint32",
         "comment": "Default XCP DAQ measurement",
+        "unit": "",
         "min": 0,
         "max": 4294967295,
     }
@@ -291,7 +418,10 @@ def normalize_v2(data: Dict[str, Any], project_name: str = "xcp_app") -> Dict[st
     if not isinstance(name, str) or not name.strip():
         raise ValueError("'name' must be a non-empty string.")
 
-    target, transport = _check_target_transport(data.get("target"), data.get("transport"))
+    target, transport, framework = _check_target_transport(
+        data.get("target"), data.get("transport"), data.get("framework"),
+    )
+    board = _normalize_board(target, framework, data.get("board"))
     raw_measurements = data.get("measurements")
     measurements = (
         [default_v2_measurement()] if raw_measurements is None
@@ -311,6 +441,8 @@ def normalize_v2(data: Dict[str, Any], project_name: str = "xcp_app") -> Dict[st
         "name": name,
         "target": target,
         "transport": transport,
+        "framework": framework,
+        "board": board,
         "output_dir": _normalize_output_dir(data.get("output_dir")),
         "optional_commands": _resolve_optional_commands(data),
         "protocol": utils.normalize_protocol(data.get("protocol")),
@@ -527,9 +659,18 @@ def v1_to_canonical(v1: Dict[str, Any]) -> Dict[str, Any]:
     project = v1["project"]
     module = project["module"]
     name = project["name"]
-    raw_target = v1.get("target", "arduino")
-    transport_source = (v1.get("pc") or {}) if str(raw_target).lower() == "pc" else (v1.get("arduino") or {})
-    target, transport = _check_target_transport(raw_target, transport_source.get("transport"))
+    raw_target = str(v1.get("target", "arduino")).lower()
+    if raw_target == "pc":
+        transport_source = v1.get("pc") or {}
+    elif raw_target in ("pico", "esp32"):
+        # Newer flat targets carry 'transport' at the top level like V2 does.
+        transport_source = {"transport": v1.get("transport")}
+    else:
+        transport_source = v1.get("arduino") or {}
+    target, transport, framework = _check_target_transport(
+        raw_target, transport_source.get("transport"), v1.get("framework"),
+    )
+    board = _normalize_board(target, framework, v1.get("board"))
 
     pc_config = v1.get("pc") or {}
     memory_segments = module.get("memory_segments") or []
@@ -558,6 +699,8 @@ def v1_to_canonical(v1: Dict[str, Any]) -> Dict[str, Any]:
         "name": name,
         "target": target,
         "transport": transport,
+        "framework": framework,
+        "board": board,
         "output_dir": _normalize_output_dir(v1.get("output_dir")),
         "optional_commands": list(v1.get("optional_commands") or []),
         "protocol": utils.normalize_protocol(v1.get("protocol")),
@@ -584,7 +727,7 @@ def canonical_for_export(model: Dict[str, Any]) -> Dict[str, Any]:
     """Projection of the canonical model suitable for user-editable JSON files."""
     exported = copy.deepcopy(model)
     exported.pop("endianness", None)  # recomputed from the built ELF/PE on every run
-    for optional_key in ("pe_symbols", "output_dir"):
+    for optional_key in ("pe_symbols", "output_dir", "framework", "board"):
         if exported.get(optional_key) is None:
             exported.pop(optional_key, None)  # absent == default
     for segment in exported.get("segments", []):

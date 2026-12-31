@@ -9,6 +9,7 @@ from mako.exceptions import text_error_template
 from mako.lookup import TemplateLookup
 
 from . import utils
+from .cxcp_config_defaults import OPTIONAL_COMMANDS_BY_GROUP, load_spec
 
 
 class Renderer:
@@ -28,6 +29,7 @@ class Renderer:
         )
         self.model = model
         self.symbol_addresses = symbol_addresses
+        self.config_defaults = {entry["name"]: entry.get("default") for entry in load_spec()}
         # DAQ lists can be reallocated at runtime only when ALLOC_DAQ is enabled;
         # A2L DAQ_EVENT annotations are derived from this (proposal rule D2).
         self._variable_daq = "ALLOC_DAQ" in model.get("optional_commands", [])
@@ -44,7 +46,7 @@ class Renderer:
                 "model": self.model,
                 "name": self.model["name"],
                 "a2l_meta": self.model["a2l"],
-                "optional_commands": self.model["optional_commands"],
+                "optional_commands": utils.effective_optional_commands(self.model),
                 "protocol": self.model.get("protocol", {}),
                 "measurements": self.model["measurements"],
                 "characteristics": self.model["characteristics"],
@@ -53,6 +55,16 @@ class Renderer:
                 "endianness": self.model.get(
                     "endianness",
                 ) or utils.MOD_COMMON_DEFAULT_BYTE_ORDER,
+                "config_defaults": self.config_defaults,
+                "daq_enabled": self.config_defaults["XCP_ENABLE_DAQ_COMMANDS"] or bool(
+                    set(utils.effective_optional_commands(self.model)) & set(OPTIONAL_COMMANDS_BY_GROUP["cmd_daq"])
+                ),
+                "event_slots": utils.event_slots(self.model["groups"]),
+                "event_cycle": utils.event_cycle,
+                "event_short_name": lambda name: name.encode("utf-8")[:8].decode("utf-8", errors="ignore"),
+                "a2l_string": lambda value: json.dumps(value, ensure_ascii=False),
+                "max_cto": utils.protocol_packet_sizes(self.model["protocol"], self.model["transport"])[0],
+                "max_dto": utils.protocol_packet_sizes(self.model["protocol"], self.model["transport"])[1],
                 "mod_common_alignments": utils.MOD_COMMON_ALIGNMENTS,
                 "variable_daq": self._variable_daq,
                 "symbol_addresses": self.symbol_addresses,
@@ -86,6 +98,32 @@ class Renderer:
         self._render_to_file("pc_cmake.mako", output_dir / "CMakeLists.txt")
         self._render_to_file("pc_main.cpp.mako", output_dir / "main.cpp")
         self._render_to_file("pc_application.cpp.mako", output_dir / "application.cpp")
+
+    def render_pico_project(self, output_dir: Path) -> None:
+        """Raspberry Pi Pico: Pico SDK CMake project with USB-CDC SXI transport."""
+        self._render_to_file("pico_cmake.mako", output_dir / "CMakeLists.txt")
+        self._render_to_file("pico_main.c.mako", output_dir / "main.c")
+        self._render_to_file("flsemu_backend.c.mako", output_dir / "flsemu_backend.c")
+
+    def render_esp32_platformio_project(self, output_dir: Path) -> None:
+        """ESP32 on PlatformIO/Arduino: single-header cXCP distribution layout."""
+        self._render_to_file(
+            "esp32_pio_ini.mako",
+            output_dir / "platformio.ini",
+            board=self.model.get("board"),
+            transport=self.model.get("transport"),
+        )
+        self._render_to_file("esp32_pio_main.cpp.mako", output_dir / "main.cpp")
+        self._render_to_file("flsemu_backend.c.mako", output_dir / "flsemu_backend.c")
+
+    def render_esp32_idf_project(self, output_dir: Path) -> None:
+        """ESP32 on ESP-IDF: component project serving XCP-on-Ethernet/UDP."""
+        self._render_to_file("esp32_idf_cmake.mako", output_dir / "CMakeLists.txt")
+        self._render_to_file("esp32_idf_main_cmake.mako", output_dir / "main" / "CMakeLists.txt")
+        self._render_to_file("esp32_idf_app.c.mako", output_dir / "main" / "application.c")
+        self._render_to_file(
+            "flsemu_backend.c.mako", output_dir / "main" / "flsemu_backend.c"
+        )
 
     def render_address_map(self, address_map_path: Path) -> None:
         address_map_path.parent.mkdir(parents=True, exist_ok=True)

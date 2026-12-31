@@ -334,23 +334,76 @@ def normalize_protocol(protocol: Any) -> dict[str, Any]:
     result.setdefault("version", PROTOCOL_DEFAULT.version)
     result.setdefault("max_cto", PROTOCOL_DEFAULT.max_cto)
     result.setdefault("max_dto", PROTOCOL_DEFAULT.max_dto)
+    for key, maximum in (("max_cto", 255), ("max_dto", 65531)):
+        value = result[key]
+        if isinstance(value, bool) or not isinstance(value, int) or not 8 <= value <= maximum:
+            raise ValueError(f"'protocol.{key}' must be an integer from 8 to {maximum}.")
     for key, value in PROTOCOL_DEFAULT.timeouts.as_dict().items():
         result["timeouts"].setdefault(key, value)
     block_mode = result.get("block_mode", {})
-    """
-    "BLOCK" taggedstruct {
-        "SLAVE";                                          /* Slave Block Mode 
-        supported */
-        "MASTER" struct {                                 /* Master Block Mode 
-        supported */
-          uchar;                                          /* MAX_BS */
-          uchar;                                          /* MIN_ST */
-        };
-    """
-    block_mode.setdefault("slave", False)
-    block_mode.setdefault("master", {"max_bs": 0, "min_st": 0})
-    result["block_mode"] = dict(block_mode)
+    if not isinstance(block_mode, dict):
+        raise TypeError("'protocol.block_mode' must be an object.")
+    slave = block_mode.get("slave", False)
+    master = block_mode.get("master", {})
+    if not isinstance(slave, bool) or not isinstance(master, dict):
+        raise TypeError("'protocol.block_mode' requires a boolean slave and an object master.")
+    master = {**{"max_bs": 0, "min_st": 0}, **master}
+    for key in ("max_bs", "min_st"):
+        value = master[key]
+        if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 255:
+            raise ValueError(f"'protocol.block_mode.master.{key}' must be an integer from 0 to 255.")
+    result["block_mode"] = {**block_mode, "slave": slave, "master": master}
+    seed_key = result.get("seed_and_key_external_function")
+    if seed_key is not None and (
+        not isinstance(seed_key, str) or not seed_key or len(seed_key.encode("utf-8")) > 255
+        or any(ord(char) < 32 for char in seed_key)
+    ):
+        raise ValueError("'protocol.seed_and_key_external_function' must be a non-empty string of at most 255 characters.")
     return result
+
+
+def protocol_packet_sizes(protocol: dict[str, Any], transport: str) -> tuple[int, int]:
+    if transport == "CAN":
+        return 8, 8
+    if transport == "SXI" and protocol["max_dto"] > 255:
+        raise ValueError("'protocol.max_dto' must not exceed 255 with the SXI byte-length header.")
+    return protocol["max_cto"], protocol["max_dto"]
+
+
+def effective_optional_commands(model: dict[str, Any]) -> list[str]:
+    commands = list(model["optional_commands"])
+    master = model["protocol"]["block_mode"]["master"]
+    if master["max_bs"] > 0 and "DOWNLOAD_NEXT" not in commands:
+        commands.append("DOWNLOAD_NEXT")
+    return commands
+
+
+def event_cycle(interval_ms: int) -> tuple[int, int, str]:
+    """Encode an exact interval in the XCP event cycle/unit fields."""
+    if isinstance(interval_ms, bool) or not isinstance(interval_ms, int) or interval_ms < 0:
+        raise ValueError(f"Event interval {interval_ms!r} must be a non-negative integer in ms.")
+    for scale, unit, suffix in ((1, 6, "1MS"), (10, 7, "10MS"), (100, 8, "100MS"), (1000, 9, "1S")):
+        if interval_ms % scale == 0 and interval_ms // scale <= 255:
+            return interval_ms // scale, unit, suffix
+    raise ValueError(f"Event interval {interval_ms} ms cannot be represented by XCP's 8-bit cycle.")
+
+
+def event_slots(groups: list[dict[str, Any]]) -> list[dict[str, Any] | None]:
+    by_number = {}
+    for group in groups:
+        number = group["event"]
+        name = group["name"]
+        if not isinstance(name, str) or not name or len(name.encode("utf-8")) > 100 or any(ord(char) < 32 for char in name):
+            raise ValueError("Event names must be non-empty strings of at most 100 UTF-8 bytes without control characters.")
+        if isinstance(number, bool) or not isinstance(number, int) or not 0 <= number <= 254:
+            raise ValueError(f"Event number {number!r} must be between 0 and 254.")
+        if number in by_number:
+            raise ValueError(f"Duplicate event number: {number}.")
+        event_cycle(group["interval_ms"])
+        by_number[number] = group
+    if not by_number:
+        raise ValueError("At least one DAQ event is required.")
+    return [by_number.get(index) for index in range(max(by_number) + 1)]
 
 
 def normalize_model(data_model: dict[str, Any], project_name: str = "xcp_app") -> dict[
@@ -410,7 +463,7 @@ def normalize_model(data_model: dict[str, Any], project_name: str = "xcp_app") -
     target = str(data_model.get("target", "arduino")).lower()
     if target == "pc":
         data_model.setdefault("pc", {}).setdefault("transport", "ETH")
-    else:
+    elif target not in ("pico", "esp32"):
         data_model.setdefault("arduino", {}).setdefault("transport", "SXI")
 
     measurements = module.setdefault(
