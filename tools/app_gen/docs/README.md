@@ -18,7 +18,7 @@ pip install -e .
 ## Usage
 
 ```bash
-pyxcp-appgen <model.json> [generate|build|a2l|upload|clean] [--force] [--port COM4] [--fqbn arduino:avr:uno]
+pyxcp-appgen [-v|--verbose] [--port COM4] [--fqbn arduino:avr:uno] <model.json> [generate|build|a2l|upload|clean|migrate|save-defaults] [--force]
 ```
 
 | Command    | Description                                      |
@@ -28,71 +28,90 @@ pyxcp-appgen <model.json> [generate|build|a2l|upload|clean] [--force] [--port CO
 | `a2l`      | Generate A2L + pyXCP recorder configuration      |
 | `upload`   | Upload an Arduino sketch (Arduino only)          |
 | `clean`    | Remove the target's build artifacts               |
+| `migrate`  | Rewrite the JSON model in place using the V2 format |
+| `save-defaults` | Complete the model and store it as an editable V2 template |
 
 Flags:
 - `--port`: Serial port of the board (e.g., `COM4`).
 - `--fqbn`: Fully qualified board name for `arduino-cli` (e.g., `arduino:avr:uno`).
+- `-v`, `--verbose`: Pass verbose mode to `arduino-cli` for builds and uploads
+  and display its output. The flag may also follow the command.
 
 Omitting a command runs the full chain: `generate` → `build` → `a2l`.
 
-## Targets and output paths
+## Configuration format (V2)
 
-`target` is a top-level optional field. Its default is `"arduino"`, preserving
-the historical behavior and default `sketch/` output directory. `output_dir`
-is also top-level and must be relative to the model JSON file; it replaces that
-target's default output directory.
-
-Set `"target": "pc"` to generate a CMake project (default output: `pc/`). The
-PC target deliberately has no board discovery, `arduino-cli`, or upload path.
-Its generated `CMakeLists.txt` requires `CXCP_SRC_PATH` to point at the cXCP
-repository root and reports a clear CMake configuration error otherwise.
+The generator reads a flat JSON project model. All data-model keys live at the
+top level; the historical nested `project.module.*` form (V1) is still accepted
+and converted automatically — run `migrate` to rewrite a file into the V2 shape.
+Schema details and the migration rules are documented in
+`schema-v2-proposal.md`; the parameter inventory of the legacy format lives in
+`config_parameter_overview.md`.
 
 ```json
 {
+  "name": "hello_xcp",
   "target": "pc",
+  "transport": "ETH",
   "output_dir": "generated/engine_pc",
-  "pc": {
-    "transport": "ETH",
-    "segments": [
-      {
-        "name": "calibration",
-        "type": "FLASH",
-        "base_address": "0x80000000",
-        "size": "0x4000",
-        "page_size": "0x2000",
-        "sector_size": "0x100",
-        "pages": 2,
-        "address_extension": 0
-      },
-      {
-        "name": "measurements",
-        "type": "RAM",
-        "base_address": "0x20000000",
-        "size": "0x1000",
-        "page_size": "0x1000",
-        "sector_size": 1,
-        "pages": 1,
-        "address_extension": 0
-      }
-    ]
-  },
-  "project": { "...": "normal project model" }
+  "optional_commands": ["GET_VERSION", "GET_ID", "ALLOC_DAQ"],
+  "measurements": [
+    { "name": "engine_speed", "type": "float", "unit": "km/h", "min": 0, "max": 250 }
+  ],
+  "characteristics": [
+    { "name": "params.limit", "type": "uint16", "value": "0", "min": 0, "max": 2000 }
+  ],
+  "groups": [
+    { "name": "mainloop", "event": 0, "interval_ms": 15,
+      "measurements": ["engine_speed"] }
+  ],
+  "segments": [
+    { "name": "calibration", "type": "FLASH", "base_address": "0x80000000",
+      "size": "0x4000", "page_size": "0x2000", "sector_size": "0x100",
+      "checksum": { "type": "XCP_CRC_16_CITT", "max_block_size": "0xFFFF" },
+      "protected_pages": [1] },
+    { "name": "measurements", "type": "RAM", "base_address": "0x20000000",
+      "size": "0x1000" }
+  ]
 }
 ```
 
-`pc.transport` currently supports only `"ETH"` and defaults to it.
-`pc.segments` defaults to the two segments above. A segment's `size` must
-equal `page_size * pages`; RAM segments must have one page. `type` is one of
-`FLASH`, `EEPROM`, or `RAM`; optional `write_size` and `blocks` both default
-to 1. `base_address` can also be written as `address`. Numeric fields accept
-JSON numbers or `0x`-prefixed strings.
+A bare `{}` also works: it produces the default arduino/SXI target with one
+demo measurement, one `default_event` group, and the default segment layout.
 
-For PC, a measurement's stable virtual address is its `ecu_address` (or
-`address`) and its extension is `ecu_address_extension` (or
-`address_extension`). If omitted, addresses are deterministically allocated
-from the first RAM segment and written into the generated A2L/address map.
-All addresses must fit a configured virtual segment. The emitted
-`address_map.json`, A2L, and recorder config share this map.
+Key facts:
+
+- `target` is `"arduino"` (default) or `"pc"`.
+- `transport` selects the cXCP transport layer: `SXI` (default for arduino),
+  `CAN`, `ETH`, or `BTH`. The PC target supports only `ETH`.
+- `protocol` contains `version`, `max_cto`, `max_dto` and `timeouts` (`t1`
+  through `t7`, in milliseconds). Missing values receive defaults; the block is
+  retained during migration. These values are not yet used by A2L generation
+  or the generated cXCP configuration.
+- `output_dir` is relative to the model file and applies to **both** targets.
+  Defaults: `sketch/` (arduino) and `generated/<name>/` (pc). On the Arduino
+  target the generated sketch main file always carries the output folder's name
+  (`sketch/sketch.ino` by default, e.g. `generated/arduino/arduino.ino` for a
+  custom `output_dir`), because `arduino-cli` requires folder and main file to
+  match; `build` regenerates missing or stale sources first and removes an
+  obsolete `sketch.ino` left over from earlier versions.
+- `groups[]` are the DAQ event channels: each group defines its event number
+  (`event`, auto-assigned when omitted), trigger cadence (`interval_ms`), and
+  member measurements. A2L `REF_MEASUREMENT`/`DAQ_EVENT` annotations and the
+  recorder configuration are derived from these memberships.
+- `segments[]` describe the memory layout once; they drive both the generated
+  Flash Emulator C code (pc target) and the A2L `MOD_PAR` description. A
+  segment's `size` must equal `page_size * pages`; RAM segments must have one
+  page. `type` is one of `FLASH`, `EEPROM`, or `RAM`; optional `write_size` and
+  `blocks` both default to 1. Numeric fields accept JSON numbers or `0x`-prefixed
+  strings. `protected_pages` lists pages whose XCP write access is `NOT_ALLOWED`
+  in the A2L; `checksum` is emitted into the A2L `MOD_PAR` block.
+
+For PC, a measurement's stable virtual address is its `address` and its extension
+is `extension`. If omitted, addresses are deterministically allocated from the
+first RAM segment and written into the generated A2L/address map. All addresses
+must fit a configured virtual segment. The emitted `address_map.json`, A2L, and
+recorder config share this map, including for standalone `a2l` runs.
 
 ### Optional PE/COFF RVA symbol map
 
@@ -111,23 +130,22 @@ ASLR-dependent load address.
 
 ```json
 {
-  "pc": {
-    "pe_symbols": {
-      "file": "generated/engine_pc/build/Debug/engine.exe",
-      "rva_base": "0x20000000",
-      "aliases": { "engine.speed": "speed_symbol" },
-      "required": true
-    }
+  "pe_symbols": {
+    "file": "generated/engine_pc/build/Debug/engine.exe",
+    "rva_base": "0x20000000",
+    "aliases": { "engine.speed": "speed_symbol" },
+    "required": true
   }
 }
 ```
 
-`file` is relative to the JSON model unless absolute. Measurements use their
-`pe_symbol`, an `aliases` value, or their name (in that order). `rva_base`
-defaults to zero; set it so the resulting addresses fit a configured segment.
-`required` defaults to true and gives a clear error for missing symbols; use
-false to retain configured/emulator addresses for unavailable symbols. Run
-`a2l` after the PE exists to refresh the A2L, recorder config, and address map.
+`pe_symbols` is a top-level key and requires `target: "pc"`. `file` is relative
+to the JSON model unless absolute. Measurements use their `pe_symbol`, an
+`aliases` value, or their name (in that order). `rva_base` defaults to zero; set
+it so the resulting addresses fit a configured segment. `required` defaults to
+true and gives a clear error for missing symbols; use false to retain
+configured/emulator addresses for unavailable symbols. Run `a2l` after the PE
+exists to refresh the A2L, recorder config, and address map.
 
 The generated PC project contains `CMakeLists.txt`, `main.cpp`,
 `application.cpp`, `xcp_config.h`, A2L, recorder configuration, and address
@@ -140,10 +158,16 @@ pyxcp-appgen model.json
 #     cmake --build generated/engine_pc/build
 ```
 
-`project.module` is the preferred single-module form. A legacy
-`project.modules` list with exactly one module is accepted and normalized.
-Measurements and characteristics may use `id` in place of `name`; it is
-normalized without replacing an explicitly supplied `name`.
+### Legacy V1 models
+
+The historical nested form (`project.module.*`, including the `project.modules`
+list, `id` in place of `name`, `ref_measurements`, `event_num`, and the
+`arduino.transport` / `pc.transport` / `pc.segments` / `pc.pe_symbols` blocks)
+is still loaded and converted automatically. `migrate` rewrites such a file
+into the flat V2 shape; `save-defaults` always stores the completed model as
+V2. Dropped legacy-only fields (for example `typedefs`,
+`compu_methods`, `read_write`) never influenced any generated artifact — see
+`config_parameter_overview.md` for the full inventory.
 
 ### Required cXCP header
 
