@@ -17,15 +17,63 @@ ASAP2_VERSION ${a2l_meta['asap2_version'][0]} ${a2l_meta['asap2_version'][1]}
 
 /begin IF_DATA XCP
     /begin PROTOCOL_LAYER
-        ${hex(protocol.get('version'))} ${hex(protocol.get('timeouts', {}).get('t1', 0))} ${hex(protocol.get('timeouts', {}).get('t2', 0))} ${hex(protocol.get('timeouts', {}).get('t3', 0))} ${hex(protocol.get('timeouts', {}).get('t4', 0))} ${hex(protocol.get('timeouts', {}).get('t5', 0))} ${hex(protocol.get('timeouts', {}).get('t6', 0))} ${hex(protocol.get('timeouts', {}).get('t7', 0))} ${hex(protocol.get('max_cto', 8))} ${hex(protocol.get('max_dto', 8))} ${endianness} ADDRESS_GRANULARITY_BYTE
+        ${hex(protocol.get('version'))} ${hex(protocol.get('timeouts', {}).get('t1', 0))} ${hex(protocol.get('timeouts', {}).get('t2', 0))} ${hex(protocol.get('timeouts', {}).get('t3', 0))} ${hex(protocol.get('timeouts', {}).get('t4', 0))} ${hex(protocol.get('timeouts', {}).get('t5', 0))} ${hex(protocol.get('timeouts', {}).get('t6', 0))} ${hex(protocol.get('timeouts', {}).get('t7', 0))} ${hex(max_cto)} ${hex(max_dto)} ${endianness} ADDRESS_GRANULARITY_BYTE
 % for cmd in sorted(optional_commands):
+% if cmd == "GET_VERSION":
+        OPTIONAL_LEVEL1_CMD ${cmd}
+% else:
         OPTIONAL_CMD ${cmd}
+% endif
 % endfor
+% if protocol["block_mode"]["slave"] or protocol["block_mode"]["master"]["max_bs"] > 0:
+        COMMUNICATION_MODE_SUPPORTED BLOCK
+% if protocol["block_mode"]["slave"]:
+            SLAVE
+% endif
+% if protocol["block_mode"]["master"]["max_bs"] > 0:
+            MASTER ${hex(protocol["block_mode"]["master"]["max_bs"])} ${hex(protocol["block_mode"]["master"]["min_st"])}
+% endif
+% endif
+% if protocol.get("seed_and_key_external_function"):
+        SEED_AND_KEY_EXTERNAL_FUNCTION ${a2l_string(protocol["seed_and_key_external_function"])}
+% endif
     /end PROTOCOL_LAYER
+% if daq_enabled:
+    /begin DAQ
+        ${"DYNAMIC" if config_defaults["XCP_DAQ_CONFIG_TYPE"] == "XCP_DAQ_CONFIG_TYPE_DYNAMIC" else "STATIC"} 0 ${len(event_slots)} 0
+        OPTIMISATION_TYPE_DEFAULT ADDRESS_EXTENSION_FREE
+        IDENTIFICATION_FIELD_TYPE_ABSOLUTE GRANULARITY_ODT_ENTRY_SIZE_DAQ_BYTE ${hex((max_dto - 1) & 0xFF)}
+        NO_OVERLOAD_INDICATION
+% if config_defaults["XCP_DAQ_ENABLE_PRESCALER"]:
+        PRESCALER_SUPPORTED
+% endif
+% if config_defaults["XCP_ENABLE_RESUME_MODE"]:
+        RESUME_SUPPORTED
+% endif
+% if config_defaults["XCP_DAQ_ENABLE_TIMESTAMPING"]:
+        /begin TIMESTAMP_SUPPORTED
+            1 ${{"XCP_DAQ_TIMESTAMP_SIZE_1": "SIZE_BYTE", "XCP_DAQ_TIMESTAMP_SIZE_2": "SIZE_WORD", "XCP_DAQ_TIMESTAMP_SIZE_4": "SIZE_DWORD"}[config_defaults["XCP_DAQ_TIMESTAMP_SIZE"]]} ${config_defaults["XCP_DAQ_TIMESTAMP_UNIT"].removeprefix("XCP_DAQ_TIMESTAMP_")}
+        /end TIMESTAMP_SUPPORTED
+% endif
+% for group in groups:
+<% cycle, unit, _ = event_cycle(group["interval_ms"]) %>\
+        /begin EVENT ${a2l_string(group["name"])} ${a2l_string(event_short_name(group["name"]))}
+            ${group["event"]} DAQ 1 ${cycle} ${unit} 0
+        /end EVENT
+% endfor
+    /end DAQ
+% endif
+% if model["transport"] == "CAN":
+    /begin XCP_ON_CAN
+        0x0104
+        CAN_ID_MASTER ${config_defaults["XCP_ON_CAN_INBOUND_IDENTIFIER"]}
+        CAN_ID_SLAVE ${config_defaults["XCP_ON_CAN_OUTBOUND_IDENTIFIER"]}
+    /end XCP_ON_CAN
+% endif
 /end IF_DATA
 
 /begin MOD_COMMON ""
-    BYTE_ORDER ${endianness}
+    BYTE_ORDER ${endianness.removeprefix('BYTE_ORDER_')}
 % for keyword, value in mod_common_alignments:
     ${keyword} ${value}
 % endfor
@@ -64,9 +112,7 @@ ASAP2_VERSION ${a2l_meta['asap2_version'][0]} ${a2l_meta['asap2_version'][1]}
                 EVENT ${daq['event']}
             /end DEFAULT_EVENT_LIST
 % else:
-            /begin FIXED_EVENT_LIST
-                EVENT ${daq['event']}
-            /end FIXED_EVENT_LIST
+            EVENT ${daq['event']}
 % endif
         /end DAQ_EVENT
     /end IF_DATA

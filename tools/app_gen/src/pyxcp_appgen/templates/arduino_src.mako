@@ -23,8 +23,12 @@
 XCP_MAKE_EPK("${name} V1.1.0");
 
 XCP_DAQ_BEGIN_EVENTS
-%for group in groups:
-XCP_DAQ_DEFINE_EVENT(${'"' + group["name"] + '"'}, XCP_DAQ_EVENT_CHANNEL_TYPE_DAQ | XCP_DAQ_CONSISTENCY_DAQ_LIST, XCP_DAQ_EVENT_CHANNEL_TIME_UNIT_1MS, ${group["interval_ms"]}),
+%for group in event_slots:
+%if group is None:
+XCP_DAQ_DEFINE_EVENT("", 0, XCP_DAQ_EVENT_CHANNEL_TIME_UNIT_1MS, 0),
+%else:
+XCP_DAQ_DEFINE_EVENT(${a2l_string(group["name"])}, XCP_DAQ_EVENT_CHANNEL_TYPE_DAQ | XCP_DAQ_CONSISTENCY_DAQ_LIST, XCP_DAQ_EVENT_CHANNEL_TIME_UNIT_${event_cycle(group["interval_ms"])[2]}, ${event_cycle(group["interval_ms"])[0]}),
+%endif
 %endfor
 XCP_DAQ_END_EVENTS
 
