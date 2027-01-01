@@ -243,6 +243,9 @@ def render_xcp_config(
                 lines.append(f"    #define {name}")
             else:
                 lines.append(f"    #define {name}    {c_value}")
+    if transport == "ETH":
+        # Older Arduino amalgamations still consume the previous name.
+        lines.append("    #define XCP_ON_ETHERNET_ARDUINO_DRIVER XCP_ON_ETHERNET_DRIVER")
     lines.append("")
     lines.append("#endif /* __XCP_CONFIG_H*/\n")
     lines.append("")

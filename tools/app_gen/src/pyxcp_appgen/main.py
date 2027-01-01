@@ -280,23 +280,15 @@ class AppGenerator:
             )
             return
 
-        if self.target == "esp32":
-            if self.framework == "platformio":
-                # Same single-header distribution as Arduino sketches.
-                self._sync_repo_asset(
-                    os.path.join("tools", "xcp.h"),
-                    self.output_path / "xcp.h",
-                )
-            else:  # esp_idf references cXCP sources via CXCP_SRC_PATH at build time
-                example_dir = os.path.join("examples", "ESP32")
-                self._sync_repo_asset(
-                    os.path.join(example_dir, "sdkconfig"),
-                    self.output_path / "sdkconfig",
-                )
-                self._sync_repo_asset(
-                    os.path.join(example_dir, "main", "idf_component.yml"),
-                    self.output_path / "main" / "idf_component.yml",
-                )
+        if self.target == "esp32" and self.framework == "esp_idf":
+            example_dir = os.path.join("examples", "ESP32")
+            sdkconfig = self.output_path / "sdkconfig"
+            if not sdkconfig.exists():
+                self._sync_repo_asset(os.path.join(example_dir, "sdkconfig"), sdkconfig)
+            self._sync_repo_asset(
+                os.path.join(example_dir, "main", "idf_component.yml"),
+                self.output_path / "main" / "idf_component.yml",
+            )
 
     def _ensure_xcp_config(self, force: bool = False) -> None:
         """Generate xcp_config.h from the JSON defaults."""
@@ -346,6 +338,18 @@ class AppGenerator:
         overrides["XCP_MAX_CTO"] = protocol["max_cto"]
         overrides["XCP_MAX_DTO"] = protocol["max_dto"]
 
+        if self.transport == "ETH":
+            ethernet = self.model["ethernet"]
+            overrides["XCP_ON_ETHERNET_PORT"] = ethernet["port"]
+            overrides["XCP_ON_ETHERNET_DRIVER"] = f"XCP_ON_ETHERNET_DRIVER_{ethernet['driver']}"
+            if self.target in ("arduino", "esp32"):
+                overrides["XCP_ON_ETHERNET_WIFI_SSID"] = json.dumps(ethernet["wifi_ssid"], ensure_ascii=False)
+                overrides["XCP_ON_ETHERNET_WIFI_PASSWORD"] = json.dumps(ethernet["wifi_password"], ensure_ascii=False)
+                if ethernet["driver"] == "WIFI" and not ethernet["wifi_ssid"] and not ethernet["wifi_password"]:
+                    self.logger.warning("Wi-Fi SSID and password are empty; a network connection is unlikely.")
+            if self.target == "esp32" and self.framework == "esp_idf":
+                self._sync_idf_network_config(ethernet)
+
         # Native and embedded generated projects provide their own mapper.
         if self.target in ("pc", "pico", "esp32"):
             overrides["XCP_ENABLE_ADDRESS_MAPPER"] = True
@@ -368,7 +372,11 @@ class AppGenerator:
             raise ValueError("Generated PC and MCU projects do not provide PAG hooks.")
         config_inputs = {
             "transport": self.transport,
-            "overrides": overrides,
+            "overrides": {
+                key: value for key, value in overrides.items()
+                if key not in ("XCP_ON_ETHERNET_WIFI_SSID", "XCP_ON_ETHERNET_WIFI_PASSWORD")
+            },
+            "model_hash": utils.sha256_hash_of_file(self.project_config_file),
             "extras": extras,
             "optional_commands": selected_commands,
         }
@@ -391,6 +399,45 @@ class AppGenerator:
             self.state.state["last_xcp_config_inputs"] = config_inputs
         self.state.update_hash(dest)
         self.state.update_hash(spec_path)
+
+    def _sync_idf_network_config(self, ethernet: dict[str, Any]) -> None:
+        """Apply JSON network settings without disturbing other sdkconfig options."""
+        sdkconfig = self.output_path / "sdkconfig"
+        wifi = ethernet["driver"] == "WIFI"
+        updates = {
+            "CONFIG_EXAMPLE_CONNECT_WIFI": "y" if wifi else None,
+            "CONFIG_EXAMPLE_CONNECT_ETHERNET": None if wifi else "y",
+        }
+        if wifi:
+            updates["CONFIG_EXAMPLE_WIFI_SSID_PWD_FROM_STDIN"] = None
+            updates["CONFIG_EXAMPLE_WIFI_SSID"] = json.dumps(ethernet["wifi_ssid"], ensure_ascii=False)
+            updates["CONFIG_EXAMPLE_WIFI_PASSWORD"] = json.dumps(ethernet["wifi_password"], ensure_ascii=False)
+        original = sdkconfig.read_text(encoding="utf-8")
+        lines = original.splitlines()
+        remaining = dict(updates)
+        result = []
+        for line in lines:
+            key = line.split("=", 1)[0] if line.startswith("CONFIG_") else (
+                line.removeprefix("# ").removesuffix(" is not set")
+                if line.startswith("# CONFIG_") and line.endswith(" is not set") else ""
+            )
+            if not wifi and key in (
+                "CONFIG_EXAMPLE_WIFI_SSID", "CONFIG_EXAMPLE_WIFI_PASSWORD",
+                "CONFIG_EXAMPLE_WIFI_SSID_PWD_FROM_STDIN",
+            ):
+                continue
+            if key in updates:
+                if key not in remaining:
+                    continue
+                value = remaining.pop(key)
+                result.append(f"{key}={value}" if value is not None else f"# {key} is not set")
+            else:
+                result.append(line)
+        for key, value in remaining.items():
+            result.append(f"{key}={value}" if value is not None else f"# {key} is not set")
+        rendered = "\n".join(result) + "\n"
+        if rendered != original:
+            sdkconfig.write_text(rendered, encoding="utf-8", newline="\n")
 
     def generate(self, force: bool = False) -> None:
         """Generates the target-specific application sources."""
@@ -424,7 +471,10 @@ class AppGenerator:
             return PicoManager(self.output_path, artifact_stem=self.model["name"])
         if self.framework == "platformio":
             return Esp32PlatformIoManager(self.output_path)
-        return Esp32IdfManager(self.output_path, artifact_stem=self.model["name"])
+        return Esp32IdfManager(
+            self.output_path, artifact_stem=self.model["name"],
+            wired=self.model["ethernet"]["driver"] == "ETHERNET",
+        )
 
     def build(self, force: bool = False) -> None:
         """Compiles the project to an ELF file."""

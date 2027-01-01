@@ -119,16 +119,20 @@ class Renderer:
         # self._render_to_file("flsemu_backend.c.mako", output_dir / "flsemu_backend.c")
 
     def render_esp32_platformio_project(self, output_dir: Path) -> None:
-        """ESP32 on PlatformIO/Arduino: single-header cXCP distribution layout."""
+        """ESP32 on PlatformIO/Arduino, built from the cXCP sources."""
         self._render_to_file(
             "esp32_pio_ini.mako",
             output_dir / "platformio.ini",
             board=self.model.get("board"),
             transport=self.model.get("transport"),
         )
+        self._render_to_file(
+            "esp32_pio_sources.py.mako", output_dir / "xcp_sources.py",
+            transport=self.model.get("transport"),
+        )
         if self.model.get("transport") == "SXI":
             self._render_to_file("esp32_pio_usb.py.mako", output_dir / "xcp_usb.py")
-        self._render_to_file("esp32_pio_main.cpp.mako", output_dir / "main.cpp")
+        self._render_to_file("esp32_pio_main.cpp.mako", output_dir / "src" / "main.cpp")
         # self._render_to_file("flsemu_backend.c.mako", output_dir / "flsemu_backend.c")
 
     def render_esp32_idf_project(self, output_dir: Path) -> None:

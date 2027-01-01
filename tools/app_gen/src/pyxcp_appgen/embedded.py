@@ -172,11 +172,14 @@ class Esp32PlatformIoManager:
 class Esp32IdfManager:
     """Runs ESP-IDF ('idf.py') inside a prepared ESP-IDF environment."""
 
-    def __init__(self, project_path: Path, artifact_stem: str | None = None) -> None:
+    def __init__(
+        self, project_path: Path, artifact_stem: str | None = None, wired: bool = False,
+    ) -> None:
         self.project_path = Path(project_path)
         self.build_path = self.project_path / "build"
         # The top-level CMakeLists calls project(${name}) with the model name.
         self.artifact_stem = artifact_stem or self.project_path.name
+        self.wired = wired
         self.logger = LOGGER
 
     @property
@@ -201,7 +204,19 @@ class Esp32IdfManager:
             )
         return command
 
+    def _prepare_wired_dependencies(self) -> None:
+        if self.wired:
+            # IDF component dependencies can depend on Kconfig values generated
+            # by the first configure pass (for example the selected SPI PHY).
+            for _ in range(2):
+                run_command(
+                    self._idf_command(["reconfigure"]), self.project_path,
+                    hint="Use an ESP-IDF exported shell.",
+                    env={**os.environ, "PYTHONUTF8": "1"},
+                )
+
     def build(self) -> None:
+        self._prepare_wired_dependencies()
         run_command(
             self._idf_command(["build"]), self.project_path,
             hint="Use an ESP-IDF exported shell.",
@@ -209,6 +224,7 @@ class Esp32IdfManager:
         )
 
     def upload(self, port: str | None = None) -> None:
+        self._prepare_wired_dependencies()
         extra = ["-p", port] if port else []
         run_command(
             self._idf_command(extra + ["flash"]), self.project_path,

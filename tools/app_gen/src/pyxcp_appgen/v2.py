@@ -22,10 +22,11 @@ from __future__ import annotations
 import copy
 import logging
 import os
+import re
 from typing import Any, Dict, List
 
 from . import utils
-from .cxcp_config_defaults import default_optional_commands, normalize_optional_commands
+from .cxcp_config_defaults import default_optional_commands, load_spec, normalize_optional_commands
 from .pc import _number, normalize_segments, validate_pe_symbols
 
 LOGGER = logging.getLogger("rich")
@@ -37,8 +38,8 @@ VALID_FRAMEWORKS = ("platformio", "esp_idf")
 # Transport layer support per microcontroller target/backend. The entries mirror
 # the transport implementations shipped in the cXCP repository:
 #   * Raspberry Pi Pico: SXI over USB-CDC only (src/tl/sxi/pico_cdc.c).
-#   * ESP32 + PlatformIO (Arduino framework): SXI serial and Bluetooth LE
-#     (src/tl/sxi/arduino_serial.cpp, src/tl/bt/ardbt.cpp via tools/xcp.h).
+#   * ESP32 + PlatformIO (Arduino framework): SXI serial and Bluetooth
+#     (src/tl/sxi/arduino_serial.cpp, src/tl/bt/ardbt.cpp).
 #   * ESP32 + ESP-IDF: XCP-on-Ethernet/UDP (src/tl/eth/esp32.c).
 TARGET_TRANSPORTS = {
     "pico": ("SXI",),
@@ -412,6 +413,38 @@ def _merge_a2l_meta(data: Dict[str, Any], name: str) -> Dict[str, Any]:
     return meta
 
 
+def _normalize_ethernet(value: Any) -> Dict[str, Any]:
+    if value is None:
+        value = {}
+    if not isinstance(value, dict):
+        raise TypeError("'ethernet' must be an object.")
+    unknown = set(value) - {"port", "driver", "wifi_ssid", "wifi_password", "mac_address"}
+    if unknown:
+        raise ValueError(f"Unknown ethernet settings: {', '.join(sorted(unknown))}.")
+    defaults = {entry["name"]: entry["default"] for entry in load_spec() if "default" in entry}
+    port = value.get("port", int(defaults["XCP_ON_ETHERNET_PORT"]))
+    if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+        raise ValueError("'ethernet.port' must be an integer between 1 and 65535.")
+    driver = value.get("driver", defaults["XCP_ON_ETHERNET_DRIVER"])
+    if not isinstance(driver, str):
+        raise ValueError("'ethernet.driver' must be WIFI or ETHERNET.")
+    driver = driver.upper().removeprefix("XCP_ON_ETHERNET_DRIVER_")
+    if driver not in ("WIFI", "ETHERNET"):
+        raise ValueError("'ethernet.driver' must be WIFI or ETHERNET.")
+    credentials = {}
+    for key in ("wifi_ssid", "wifi_password"):
+        text = value.get(key, "")
+        if not isinstance(text, str) or any(ord(char) < 32 or ord(char) == 127 for char in text):
+            raise ValueError(f"'ethernet.{key}' must be a string without control characters.")
+        credentials[key] = text
+    mac = value.get("mac_address")
+    if mac is not None:
+        if not isinstance(mac, str) or re.fullmatch(r"[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5}", mac) is None:
+            raise ValueError("'ethernet.mac_address' must contain six colon-separated hexadecimal octets.")
+        mac = mac.upper()
+    return {"port": port, "driver": driver, **credentials, "mac_address": mac}
+
+
 def normalize_v2(data: Dict[str, Any], project_name: str = "xcp_app") -> Dict[str, Any]:
     """Normalize a V2 document into the canonical model."""
     name = data.get("name") or project_name
@@ -446,6 +479,7 @@ def normalize_v2(data: Dict[str, Any], project_name: str = "xcp_app") -> Dict[st
         "output_dir": _normalize_output_dir(data.get("output_dir")),
         "optional_commands": _resolve_optional_commands(data),
         "protocol": utils.normalize_protocol(data.get("protocol")),
+        "ethernet": _normalize_ethernet(data.get("ethernet")),
         "measurements": measurements,
         "characteristics": characteristics,
         "groups": groups,
@@ -704,6 +738,7 @@ def v1_to_canonical(v1: Dict[str, Any]) -> Dict[str, Any]:
         "output_dir": _normalize_output_dir(v1.get("output_dir")),
         "optional_commands": list(v1.get("optional_commands") or []),
         "protocol": utils.normalize_protocol(v1.get("protocol")),
+        "ethernet": _normalize_ethernet(v1.get("ethernet")),
         "measurements": _convert_v1_measurements(module.get("measurements")),
         "characteristics": _convert_v1_characteristics(module.get("characteristics")),
         "groups": _merge_v1_events_and_groups(
