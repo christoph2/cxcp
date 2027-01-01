@@ -16,13 +16,7 @@ build_type = debug
 monitor_speed = 115200
 monitor_filters = esp32_exception_decoder
 % if transport == "SXI":
-; USB-CDC serial routing for native-USB boards (ESP32-S3/C3...). Harmless on
-; classic ESP32 modules where Serial stays on UART0.
-build_flags =
-    -I.
-    -DARDUINO_USB_CDC_ON_BOOT=1
-    -DARDUINO_USB_MODE=1
-% else:
-build_flags =
-    -I.
+extra_scripts = pre:xcp_usb.py
 % endif
+build_flags =
+    -I.

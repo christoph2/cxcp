@@ -148,7 +148,9 @@ SXI and Bluetooth
 SXI requires ``XCP_ON_SXI_HEADER_FORMAT``,
 ``XCP_ON_SXI_BITRATE``, ``XCP_ON_SXI_CONFIG``, and
 ``XCP_ON_SXI_TAIL_CHECKSUM``. Optional SXI framing adds the sync and escape
-settings. Bluetooth configuration selects an Arduino backend with
+settings. ``XCP_ON_SXI_ESC_SYNC_CHAR`` and ``XCP_ON_SXI_ESC_ESC_CHAR``
+default to ``0x01`` and ``0x00`` when not supplied in ``xcp_config.h``.
+Bluetooth configuration selects an Arduino backend with
 ``XCP_ON_BTH_ARDUINO_DRIVER`` and may specify the device name, pairing PIN, or
 BLE service and characteristic UUIDs.
 

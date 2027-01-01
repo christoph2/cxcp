@@ -60,7 +60,8 @@ Prerequisites — all embedded builds additionally require `CXCP_SRC_PATH`:
 - **ESP32/ESP-IDF**: open an exported ESP-IDF terminal so `IDF_PATH` and
   `idf.py` exist; the generated project reuses the repository's
   `examples/ESP32` baseline `sdkconfig` (chip target esp32-s3 — adapt with
-  `idf.py menuconfig`/`set-target` for other modules).
+  `idf.py menuconfig`/`set-target` for other modules). Build and flash commands
+  run with Python UTF-8 mode enabled without changing the parent environment.
 
 What `generate` produces per backend:
 
@@ -71,10 +72,14 @@ What `generate` produces per backend:
   volume — no extra tools needed.
 - **esp32/platformio**: a flat PlatformIO project whose root doubles as
   source directory (`src_dir = .`). It embeds the single-header cXCP
-  distribution (`xcp.h` + generated `xcp_config.h`).
+  distribution (`xcp.h` + generated `xcp_config.h`). For SXI, the generated
+  pre-build script enables USB CDC on ESP32-S2/S3/C3 boards based on their
+  PlatformIO MCU setting unless the board already configures CDC; the classic
+  ESP32 uses UART.
 - **esp32/esp_idf**: a standard IDF component layout (`main/application.c`,
   component CMakeLists) linking real cXCP sources via `${CXCP_SRC_PATH}`;
-  networking bootstrapping mirrors `examples/ESP32`.
+  networking bootstrapping mirrors `examples/ESP32`. The generated Kconfig
+  supplies task stack-size and priority settings for the ESP32 hardware adapter.
 
 PC and embedded projects generate actual measurement variables and resolve their
 addresses from the built binary. They do not provide Flash Emulator storage or

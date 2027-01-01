@@ -82,6 +82,27 @@ target_compile_definitions(cxcp PRIVATE XCP_BUILD_TYPE=XCP_DEBUG_BUILD XCP_BUILD
 configure_test_target(cxcp)
 
 if (BUILD_TESTING)
+    foreach(variant IN ITEMS default configured)
+        add_executable(test_sxi_escape_${variant} test_sxi_escape_config.c)
+        target_include_directories(test_sxi_escape_${variant} PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}
+            ${CMAKE_CURRENT_SOURCE_DIR}/../inc
+        )
+        target_compile_definitions(test_sxi_escape_${variant} PRIVATE XCP_BUILD_TESTS=1)
+        if (variant STREQUAL "configured")
+            target_compile_definitions(test_sxi_escape_${variant} PRIVATE
+                XCP_ON_SXI_ESC_SYNC_CHAR=0x22 XCP_ON_SXI_ESC_ESC_CHAR=0x33
+                EXPECT_ESC_SYNC_CHAR=0x22 EXPECT_ESC_ESC_CHAR=0x33
+            )
+        else ()
+            target_compile_definitions(test_sxi_escape_${variant} PRIVATE
+                EXPECT_ESC_SYNC_CHAR=0x01 EXPECT_ESC_ESC_CHAR=0x00
+            )
+        endif ()
+        configure_test_target(test_sxi_escape_${variant})
+        add_test(NAME sxi_escape_${variant} COMMAND test_sxi_escape_${variant})
+    endforeach()
+
     add_executable(test_byte_order
         test_byte_order.c
         checksum_mocks.c

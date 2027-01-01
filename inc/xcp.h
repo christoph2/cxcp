@@ -116,8 +116,12 @@
     /*
      ** XCPonSXI Framing.
      */
-    #define XCP_ON_SXI_ESC_SYNC_CHAR (0x01)
-    #define XCP_ON_SXI_ESC_ESC_CHAR  (0x00)
+    #if !defined(XCP_ON_SXI_ESC_SYNC_CHAR)
+        #define XCP_ON_SXI_ESC_SYNC_CHAR (0x01)
+    #endif
+    #if !defined(XCP_ON_SXI_ESC_ESC_CHAR)
+        #define XCP_ON_SXI_ESC_ESC_CHAR (0x00)
+    #endif
 
     /*
      ** XCP on Ethernet related.

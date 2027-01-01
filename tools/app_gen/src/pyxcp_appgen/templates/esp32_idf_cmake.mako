@@ -4,17 +4,17 @@
 # CXCP_SRC_PATH must point to the cXCP repository root.
 cmake_minimum_required(VERSION 3.16)
 
-if(NOT DEFINED ENV{IDF_PATH} OR "${cmake}{ENV}{IDF_PATH}" STREQUAL "")
+if(NOT DEFINED ENV{IDF_PATH} OR "$ENV{IDF_PATH}" STREQUAL "")
     message(FATAL_ERROR "IDF_PATH must point to an ESP-IDF checkout; run the sdktools shell or 'export.sh' first.")
 endif()
 
-if(NOT DEFINED ENV{CXCP_SRC_PATH} OR "${cmake}{ENV}{CXCP_SRC_PATH}" STREQUAL "")
+if(NOT DEFINED ENV{CXCP_SRC_PATH} OR "$ENV{CXCP_SRC_PATH}" STREQUAL "")
     message(FATAL_ERROR "CXCP_SRC_PATH must point to the cXCP repository root before configuring this project.")
 endif()
-set(CXCP_SRC_PATH "${cmake}{ENV}{CXCP_SRC_PATH}")
+file(TO_CMAKE_PATH "$ENV{CXCP_SRC_PATH}" CXCP_SRC_PATH)
 if(NOT EXISTS "${cmake}{CXCP_SRC_PATH}/inc/xcp.h")
     message(FATAL_ERROR "CXCP_SRC_PATH='${cmake}{CXCP_SRC_PATH}' does not contain inc/xcp.h.")
 endif()
 
-include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+include("$ENV{IDF_PATH}/tools/cmake/project.cmake")
 project(${name})

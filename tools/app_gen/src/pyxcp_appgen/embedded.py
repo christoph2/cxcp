@@ -27,7 +27,9 @@ def find_program(*names: str) -> str | None:
     return None
 
 
-def run_command(command: list[str], cwd: Path, hint: str = "") -> None:
+def run_command(
+    command: list[str], cwd: Path, hint: str = "", env: dict[str, str] | None = None,
+) -> None:
     """Run a build command with captured output and consistent diagnostics."""
     LOGGER.info("Executing: %s", " ".join(command))
     try:
@@ -38,6 +40,7 @@ def run_command(command: list[str], cwd: Path, hint: str = "") -> None:
             text=True,
             encoding="utf-8",
             errors="replace",
+            env=env,
         )
     except FileNotFoundError as exc:
         message = f"'{command[0]}' was not found."
@@ -202,6 +205,7 @@ class Esp32IdfManager:
         run_command(
             self._idf_command(["build"]), self.project_path,
             hint="Use an ESP-IDF exported shell.",
+            env={**os.environ, "PYTHONUTF8": "1"},
         )
 
     def upload(self, port: str | None = None) -> None:
@@ -209,6 +213,7 @@ class Esp32IdfManager:
         run_command(
             self._idf_command(extra + ["flash"]), self.project_path,
             hint="Connect the board and pass --port COMx if auto-detection fails.",
+            env={**os.environ, "PYTHONUTF8": "1"},
         )
 
     def clean(self) -> None:

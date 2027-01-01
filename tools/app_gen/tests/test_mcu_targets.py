@@ -1,11 +1,15 @@
 """Tests for the Raspberry Pi Pico and ESP32 generator targets."""
 
 import json
+import os
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
 
 from pyxcp_appgen import v2
+from pyxcp_appgen import embedded
 from pyxcp_appgen.embedded import (
     Esp32IdfManager,
     Esp32PlatformIoManager,
@@ -282,7 +286,8 @@ def test_generate_creates_esp32_platformio_projects(tmp_path, monkeypatch):
     ini = (sxi.output_path / "platformio.ini").read_text(encoding="utf-8")
     assert "src_dir = ." in ini
     assert "board = esp32doit-devkit-v1" in ini
-    assert "-DARDUINO_USB_CDC_ON_BOOT=1" in ini
+    assert "extra_scripts = pre:xcp_usb.py" in ini
+    assert (sxi.output_path / "xcp_usb.py").is_file()
     assert (sxi.output_path / "xcp.h").is_file()
     # assert (sxi.output_path / "flsemu_common.c").is_file()
     # assert (sxi.output_path / "flsemu_xcp.c").is_file()
@@ -295,7 +300,39 @@ def test_generate_creates_esp32_platformio_projects(tmp_path, monkeypatch):
     )
     bth.generate()
     ini_bth = (bth.output_path / "platformio.ini").read_text(encoding="utf-8")
-    assert "-DARDUINO_USB_CDC_ON_BOOT" not in ini_bth
+    assert "xcp_usb.py" not in ini_bth
+
+
+@pytest.mark.parametrize(
+    ("mcu", "flags", "expected"),
+    [
+        ("esp32", [], []),
+        ("esp32s2", [], [("ARDUINO_USB_CDC_ON_BOOT", 1)]),
+        ("esp32s3", [], [("ARDUINO_USB_CDC_ON_BOOT", 1), ("ARDUINO_USB_MODE", 1)]),
+        ("esp32c3", "-DARDUINO_USB_MODE=1", [("ARDUINO_USB_CDC_ON_BOOT", 1)]),
+        ("esp32s3", ["-DARDUINO_USB_CDC_ON_BOOT=1"], []),
+        ("esp32s3", ["-DARDUINO_USB_CDC_ON_BOOT=0", "-DARDUINO_USB_MODE=0"], []),
+    ],
+)
+def test_platformio_usb_configuration_respects_mcu_and_board(tmp_path, mcu, flags, expected):
+    class Environment:
+        def __init__(self):
+            self.defines = []
+
+        def BoardConfig(self):
+            return {"build.mcu": mcu, "build.extra_flags": flags}
+
+        def Append(self, CPPDEFINES):
+            self.defines.extend(CPPDEFINES)
+
+    generator = _model(
+        tmp_path, {"name": "usb", "target": "esp32"}, prepare_files=False,
+    )
+    generator.renderer.render_esp32_platformio_project(generator.output_path)
+    script = (generator.output_path / "xcp_usb.py").read_text(encoding="utf-8")
+    environment = Environment()
+    exec(script, {"Import": lambda name: None, "env": environment})
+    assert environment.defines == expected
 
 
 @requires_repo_assets
@@ -311,6 +348,10 @@ def test_generate_creates_esp32_idf_project(tmp_path, monkeypatch):
     assert (out / "CMakeLists.txt").is_file()
     assert (out / "sdkconfig").is_file()
     assert (out / "main" / "CMakeLists.txt").is_file()
+    kconfig = (out / "main" / "Kconfig.projbuild").read_text(encoding="utf-8")
+    for task in ("TASK", "TL_TASK", "TERM_TASK"):
+        assert f"config EXAMPLE_XCP_{task}_STACK_SIZE" in kconfig
+        assert f"config EXAMPLE_XCP_{task}_PRIORITY" in kconfig
     assert (out / "main" / "application.c").is_file()
     # assert (out / "main" / "flsemu_backend.c").is_file()
     assert (out / "main" / "idf_component.yml").is_file()
@@ -323,6 +364,109 @@ def test_generate_creates_esp32_idf_project(tmp_path, monkeypatch):
     assert "void app_main(void)" in app_source
     assert "example_connect()" in app_source
     assert "protocol_examples_common.h" in app_source
+
+
+@pytest.mark.skipif(shutil.which("cmake") is None, reason="CMake is unavailable")
+@pytest.mark.parametrize("target", ["pico", "esp_idf"])
+@pytest.mark.parametrize("root_state", ["valid", "missing", "empty", "invalid"])
+def test_generated_cmake_resolves_repository_environment(tmp_path, target, root_state):
+    document = {"name": "paths", "target": "pico" if target == "pico" else "esp32"}
+    if target == "esp_idf":
+        document["framework"] = "esp_idf"
+    generator = _model(tmp_path, document, prepare_files=False)
+    if target == "pico":
+        generator.renderer.render_pico_project(generator.output_path)
+    else:
+        generator.renderer.render_esp32_idf_project(generator.output_path)
+
+    root = tmp_path / "cXCP checkout with spaces"
+    (root / "inc").mkdir(parents=True)
+    (root / "inc" / "xcp.h").write_text("", encoding="utf-8")
+    sdk = tmp_path / "SDK with spaces"
+    (sdk / "tools" / "cmake").mkdir(parents=True)
+    (sdk / "tools" / "cmake" / "project.cmake").write_text(
+        'file(WRITE "${CMAKE_CURRENT_LIST_DIR}/source_path.txt" "${CXCP_SRC_PATH}")\n'
+        "macro(project)\nendmacro()\n", encoding="utf-8",
+    )
+    (sdk / "external").mkdir()
+    (sdk / "external" / "pico_sdk_import.cmake").write_text(
+        'file(WRITE "${CMAKE_CURRENT_LIST_DIR}/source_path.txt" "${CXCP_SRC_PATH}")\n'
+        'message(FATAL_ERROR "Pico path checked")\n', encoding="utf-8",
+    )
+    env = os.environ.copy()
+    env["IDF_PATH"] = str(sdk)
+    env["PICO_SDK_PATH"] = str(sdk)
+    if root_state == "missing":
+        env.pop("CXCP_SRC_PATH", None)
+    else:
+        env["CXCP_SRC_PATH"] = {
+            "valid": str(root), "empty": "", "invalid": str(tmp_path / "nonexistent root"),
+        }[root_state]
+    result = subprocess.run(
+        ["cmake", "-P", str(generator.output_path / "CMakeLists.txt")],
+        capture_output=True, text=True, env=env,
+    )
+    if root_state in ("missing", "empty"):
+        assert result.returncode != 0
+        assert "CXCP_SRC_PATH must point to the cXCP repository root" in result.stderr
+    elif root_state == "invalid":
+        assert result.returncode != 0
+        assert "nonexistent root" in " ".join(result.stderr.split())
+        assert "does not contain inc/xcp.h" in result.stderr
+    elif target == "pico":
+        assert result.returncode != 0
+        assert "Pico path checked" in result.stderr
+        assert (sdk / "external" / "source_path.txt").read_text() == root.as_posix()
+    else:
+        assert result.returncode == 0, result.stderr
+        assert (sdk / "tools" / "cmake" / "source_path.txt").read_text() == root.as_posix()
+
+
+@pytest.mark.skipif(shutil.which("cmake") is None, reason="CMake is unavailable")
+@pytest.mark.parametrize("idf_path", [None, ""])
+def test_generated_idf_cmake_rejects_missing_sdk(tmp_path, idf_path):
+    generator = _model(
+        tmp_path, {"name": "paths", "target": "esp32", "framework": "esp_idf"},
+        prepare_files=False,
+    )
+    generator.renderer.render_esp32_idf_project(generator.output_path)
+    env = os.environ.copy()
+    if idf_path is None:
+        env.pop("IDF_PATH", None)
+    else:
+        env["IDF_PATH"] = idf_path
+    result = subprocess.run(
+        ["cmake", "-P", str(generator.output_path / "CMakeLists.txt")],
+        capture_output=True, text=True, env=env,
+    )
+    assert result.returncode != 0
+    assert "IDF_PATH must point to an ESP-IDF checkout" in result.stderr
+
+
+@pytest.mark.parametrize("action", ["build", "upload"])
+def test_idf_commands_use_utf8_without_modifying_parent_environment(
+    tmp_path, monkeypatch, action,
+):
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append((command, kwargs))
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setenv("PYTHONUTF8", "0")
+    monkeypatch.setenv("IDF_PATH", "idf-checkout")
+    monkeypatch.setattr(embedded, "find_program", lambda *names: "idf.py")
+    monkeypatch.setattr(embedded.subprocess, "run", fake_run)
+    manager = Esp32IdfManager(tmp_path)
+    if action == "build":
+        manager.build()
+    else:
+        manager.upload("COM4")
+    command, kwargs = calls[0]
+    assert command == (["idf.py", "build"] if action == "build" else ["idf.py", "-p", "COM4", "flash"])
+    assert kwargs["env"]["PYTHONUTF8"] == "1"
+    assert kwargs["env"]["IDF_PATH"] == "idf-checkout"
+    assert os.environ["PYTHONUTF8"] == "0"
 
 
 @requires_repo_assets

@@ -126,6 +126,8 @@ class Renderer:
             board=self.model.get("board"),
             transport=self.model.get("transport"),
         )
+        if self.model.get("transport") == "SXI":
+            self._render_to_file("esp32_pio_usb.py.mako", output_dir / "xcp_usb.py")
         self._render_to_file("esp32_pio_main.cpp.mako", output_dir / "main.cpp")
         # self._render_to_file("flsemu_backend.c.mako", output_dir / "flsemu_backend.c")
 
@@ -135,6 +137,10 @@ class Renderer:
         self._render_to_file(
             "esp32_idf_main_cmake.mako",
             output_dir / "main" / "CMakeLists.txt",
+        )
+        self._render_to_file(
+            "esp32_idf_kconfig.mako",
+            output_dir / "main" / "Kconfig.projbuild",
         )
         self._render_to_file(
             "esp32_idf_app.c.mako",

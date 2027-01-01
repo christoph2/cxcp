@@ -4,10 +4,10 @@
 # Ninja or Visual Studio; CXCP_SRC_PATH must point to the cXCP repository.
 cmake_minimum_required(VERSION 3.20)
 
-if(NOT DEFINED ENV{CXCP_SRC_PATH} OR "${cmake}{ENV}{CXCP_SRC_PATH}" STREQUAL "")
+if(NOT DEFINED ENV{CXCP_SRC_PATH} OR "$ENV{CXCP_SRC_PATH}" STREQUAL "")
     message(FATAL_ERROR "CXCP_SRC_PATH must point to the cXCP repository root before configuring this project.")
 endif()
-set(CXCP_SRC_PATH "${cmake}{ENV}{CXCP_SRC_PATH}")
+file(TO_CMAKE_PATH "$ENV{CXCP_SRC_PATH}" CXCP_SRC_PATH)
 if(NOT EXISTS "${cmake}{CXCP_SRC_PATH}/inc/xcp.h")
     message(FATAL_ERROR "CXCP_SRC_PATH='${cmake}{CXCP_SRC_PATH}' does not contain inc/xcp.h.")
 endif()
