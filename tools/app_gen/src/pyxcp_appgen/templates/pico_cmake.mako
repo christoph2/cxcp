@@ -26,7 +26,6 @@ pico_sdk_init()
 
 set(SOURCES
     main.c
-    flsemu_backend.c
     usb_descriptors.c
     "${cmake}{CXCP_SRC_PATH}/src/xcp.c"
     "${cmake}{CXCP_SRC_PATH}/src/xcp_checksum.c"
@@ -39,8 +38,6 @@ set(SOURCES
     "${cmake}{CXCP_SRC_PATH}/src/tl/sxi/pico_cdc.c"
     "${cmake}{CXCP_SRC_PATH}/src/tl/sxi/xcp_tl.c"
     "${cmake}{CXCP_SRC_PATH}/src/tl/xcp_tl_timeout.c"
-    "${cmake}{CXCP_SRC_PATH}/flsemu/common.c"
-    "${cmake}{CXCP_SRC_PATH}/flsemu/flsemu_xcp.c"
 )
 
 add_executable(${name} ${cmake}{SOURCES} tusb_config.h)
@@ -48,7 +45,6 @@ add_executable(${name} ${cmake}{SOURCES} tusb_config.h)
 target_include_directories(${name} PRIVATE
     "${cmake}{CMAKE_CURRENT_SOURCE_DIR}"
     "${cmake}{CXCP_SRC_PATH}/inc"
-    "${cmake}{CXCP_SRC_PATH}/flsemu"
     "${cmake}{PICO_SDK_PATH}/lib/tinyusb/src/portable/raspberrypi/rp2040"
     "${cmake}{PICO_SDK_PATH}/lib/tinyusb/src/portable/raspberrypi/rp2040/dcd_rp2040"
     "${cmake}{PICO_SDK_PATH}/lib/tinyusb/hw"

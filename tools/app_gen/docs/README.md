@@ -7,8 +7,8 @@ Raspberry Pi Picos and ESP32 modules.
 
 `pyxcp-appgen` generates source code and A2L files from a JSON project model.
 The default target remains Arduino: it compiles and uploads a sketch through
-`arduino-cli`. The optional PC target emits a native CMake project backed by
-the cXCP Flash Emulator and XCP-on-Ethernet. Dedicated microcontroller targets
+`arduino-cli`. The optional PC target emits a native CMake project using
+XCP-on-Ethernet. Dedicated microcontroller targets
 exist for the **Raspberry Pi Pico** (Pico SDK, SXI over USB-CDC) and the
 **ESP32** (either PlatformIO/Arduino-framework or native ESP-IDF/Ethernet).
 
@@ -71,19 +71,14 @@ What `generate` produces per backend:
   volume — no extra tools needed.
 - **esp32/platformio**: a flat PlatformIO project whose root doubles as
   source directory (`src_dir = .`). It embeds the single-header cXCP
-  distribution (`xcp.h` + generated `xcp_config.h`) alongside copied Flash
-  Emulator units, exactly like Arduino sketches do today.
+  distribution (`xcp.h` + generated `xcp_config.h`).
 - **esp32/esp_idf**: a standard IDF component layout (`main/application.c`,
   component CMakeLists) linking real cXCP sources via `${CXCP_SRC_PATH}`;
   networking bootstrapping mirrors `examples/ESP32`.
 
-All three backends integrate the **Flash Emulator** like the PC target:
-`segments[]` stay virtual, CAL/PAG commands operate on emulated pages backed
-by RAM (`flsemu_backend.c`, volatile across power cycles), measurement values
-are addressed virtually, and `XCP_ENABLE_ADDRESS_MAPPER` switches itself ON.
-Size your segments accordingly — the default two-segment layout already costs
-~20 kB of controller memory. Hand edits inside generated trees are overwritten
-on regeneration; persist customizations through the JSON model instead.
+PC and embedded projects generate actual measurement variables and resolve their
+addresses from the built binary. They do not provide Flash Emulator storage or
+PAG hooks. Hand edits inside generated trees are overwritten on regeneration.
 
 Limitations: CAN has no vendored driver setup for either esp32 backend
 (vendor libraries required — use the generic `arduino` target there); XCP-on-
@@ -120,20 +115,12 @@ Schema details and the migration rules are documented in
   "groups": [
     { "name": "mainloop", "event": 0, "interval_ms": 15,
       "measurements": ["engine_speed"] }
-  ],
-  "segments": [
-    { "name": "calibration", "type": "FLASH", "base_address": "0x80000000",
-      "size": "0x4000", "page_size": "0x2000", "sector_size": "0x100",
-      "checksum": { "type": "XCP_CRC_16_CITT", "max_block_size": "0xFFFF" },
-      "protected_pages": [1] },
-    { "name": "measurements", "type": "RAM", "base_address": "0x20000000",
-      "size": "0x1000" }
   ]
 }
 ```
 
 A bare `{}` also works: it produces the default arduino/SXI target with one
-demo measurement, one `default_event` group, and the default segment layout.
+demo measurement and one `default_event` group.
 
 Key facts:
 
@@ -184,53 +171,43 @@ Key facts:
   are derived from these memberships. Generated event channels are DAQ-only;
   the recorder's `stim` setting does not enable STIM in the slave. Arduino
   application code must trigger events at the configured cadence.
-- `segments[]` describe the memory layout once; they drive both the generated
-  Flash Emulator C code (pc target) and the A2L `MOD_PAR` description. A
+- Explicit `segments[]` describe memory in the A2L `MOD_PAR`; they do not
+  allocate memory or provide calibration paging in generated applications. A
   segment's `size` must equal `page_size * pages`; RAM segments must have one
   page. `type` is one of `FLASH`, `EEPROM`, or `RAM`; optional `write_size` and
   `blocks` both default to 1. Numeric fields accept JSON numbers or `0x`-prefixed
   strings. `protected_pages` lists pages whose XCP write access is `NOT_ALLOWED`
   in the A2L; `checksum` is emitted into the A2L `MOD_PAR` block.
 
-For PC, a measurement's stable virtual address is its `address` and its extension
-is `extension`. If omitted, addresses are deterministically allocated from the
-first RAM segment and written into the generated A2L/address map. All addresses
-must fit a configured virtual segment. The emitted `address_map.json`, A2L, and
-recorder config share this map, including for standalone `a2l` runs.
+### Measurement symbols
 
-### Optional PE/COFF RVA symbol map
+Run `build` before `a2l`: measurement addresses come from the executable's
+ELF symbols, or PE/COFF and PDB symbols on Windows (`objutils.pecoff.PeParser`).
+PC and MCU projects generate symbols named `xcp_measurement_<index>`; Arduino
+uses the measurement name. The A2L, recorder configuration, and PC/MCU
+`address_map.json` use the same addresses. Missing binaries or symbols are
+errors; configured measurement addresses do not override the binary. Generated
+PC and MCU mappers require address extension zero and 32-bit addresses.
+Windows uses PE RVAs, which the runtime mapper converts to addresses at the
+actual image base, including with ASLR. The generated MSVC project emits a PDB.
+The macOS hardware mapper does not currently support these addresses.
 
-PC projects can optionally derive A2L addresses from PE/COFF symbols after a
-Windows build. This uses `objutils.pecoff.PeParser` when it is installed; the
-normal PC path has no dependency on this optional parser. PE values are always
-treated as RVAs (the equivalent of `oj_coff_extract.py --no-image-base`):
-COFF section-relative values are made relative to their section RVA and
-preferred-image-base PDB values have their image base removed. Therefore A2L
-addresses remain stable with PE32, PE32+, and ASLR.
-
-The extracted RVA is added to the configured `rva_base`, then checked against
-the Flash Emulator segments. This preserves the configured virtual-address
-contract: the A2L still addresses emulator memory, never a process pointer or
-ASLR-dependent load address.
+Windows PC projects may specify an alternative PE and symbol aliases:
 
 ```json
 {
   "pe_symbols": {
     "file": "generated/engine_pc/build/Debug/engine.exe",
-    "rva_base": "0x20000000",
     "aliases": { "engine.speed": "speed_symbol" },
     "required": true
   }
 }
 ```
 
-`pe_symbols` is a top-level key and requires `target: "pc"`. `file` is relative
-to the JSON model unless absolute. Measurements use their `pe_symbol`, an
-`aliases` value, or their name (in that order). `rva_base` defaults to zero; set
-it so the resulting addresses fit a configured segment. `required` defaults to
-true and gives a clear error for missing symbols; use false to retain
-configured/emulator addresses for unavailable symbols. Run `a2l` after the PE
-exists to refresh the A2L, recorder config, and address map.
+`file` is relative to the model unless absolute and must be the executable
+being used. Lookup uses a measurement's `pe_symbol`, then its alias, then its
+generated symbol. Legacy `rva_base` must be zero and `required` must be true;
+virtual-address fallback is no longer supported.
 
 The generated PC project contains `CMakeLists.txt`, `main.cpp`,
 `application.cpp`, `xcp_config.h`, A2L, recorder configuration, and address
@@ -256,7 +233,7 @@ V2. Dropped legacy-only fields (for example `typedefs`,
 
 ### Required cXCP header
 
-Set the environment variable `CXCP_SRC_PATH` to the root of the cXCP repository so `tools/xcp.h` can be copied into `sketch/` and tracked. The generator will copy it automatically when missing or changed. The same mechanism supplies every embedded target: `esp32` with PlatformIO embeds the single-header distribution plus Flash Emulator units next to its sources, while `pico` copies TinyUSB descriptors from the repository example and `esp32` with ESP-IDF references cXCP sources through `${CXCP_SRC_PATH}` at build time (baseline `sdkconfig` included).
+Set the environment variable `CXCP_SRC_PATH` to the root of the cXCP repository so `tools/xcp.h` can be copied into `sketch/` and tracked. The generator will copy it automatically when missing or changed. The same mechanism supplies every embedded target: `esp32` with PlatformIO embeds the single-header distribution, while `pico` copies TinyUSB descriptors from the repository example and `esp32` with ESP-IDF references cXCP sources through `${CXCP_SRC_PATH}` at build time (baseline `sdkconfig` included).
 
 ### cXCP configuration defaults
 

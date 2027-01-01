@@ -3,7 +3,6 @@
 idf_component_register(
     SRCS
     "application.c"
-    "flsemu_backend.c"
     "${cmake}{CXCP_SRC_PATH}/src/xcp.c"
     "${cmake}{CXCP_SRC_PATH}/src/xcp_checksum.c"
     "${cmake}{CXCP_SRC_PATH}/src/xcp_daq.c"
@@ -11,8 +10,6 @@ idf_component_register(
     "${cmake}{CXCP_SRC_PATH}/src/xcp_resume.c"
     "${cmake}{CXCP_SRC_PATH}/src/xcp_timecorr.c"
     "${cmake}{CXCP_SRC_PATH}/src/xcp_util.c"
-    "${cmake}{CXCP_SRC_PATH}/flsemu/common.c"
-    "${cmake}{CXCP_SRC_PATH}/flsemu/flsemu_xcp.c"
     "${cmake}{CXCP_SRC_PATH}/src/tl/eth/common.c"
     "${cmake}{CXCP_SRC_PATH}/src/tl/xcp_tl_timeout.c"
     "${cmake}{CXCP_SRC_PATH}/src/hw/esp32/hw.cpp"
@@ -22,5 +19,4 @@ idf_component_register(
     "."
     ".."
     "${cmake}{CXCP_SRC_PATH}/inc"
-    "${cmake}{CXCP_SRC_PATH}/flsemu"
 )

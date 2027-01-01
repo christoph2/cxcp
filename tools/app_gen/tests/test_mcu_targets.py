@@ -19,7 +19,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 HAS_CXCP_SOURCES = (REPO_ROOT / "tools" / "xcp.h").is_file()
 
 requires_repo_assets = pytest.mark.skipif(
-    not HAS_CXCP_SOURCES, reason="cXCP repository assets unavailable"
+    not HAS_CXCP_SOURCES, reason="cXCP repository assets unavailable",
 )
 
 
@@ -33,7 +33,7 @@ def _model(
     config.parent.mkdir(parents=True, exist_ok=True)
     config.write_text(json.dumps(document), encoding="utf-8")
     return AppGenerator(
-        str(config), select_board=False, prepare_files=prepare_files
+        str(config), select_board=False, prepare_files=prepare_files,
     )
 
 
@@ -56,7 +56,7 @@ def test_pico_defaults_to_sxi_with_default_board():
 def test_pico_rejects_other_transports(transport, message):
     with pytest.raises(ValueError, match=message):
         v2.load_and_normalize(
-            {"name": "p", "target": "pico", "transport": transport}, "p"
+            {"name": "p", "target": "pico", "transport": transport}, "p",
         )
 
 
@@ -67,14 +67,14 @@ def test_esp32_platformio_is_the_default_backend():
     assert model["board"] == "esp32doit-devkit-v1"
 
     bluetooth = v2.load_and_normalize(
-        {"name": "e", "target": "esp32", "transport": "bth"}, "e"
+        {"name": "e", "target": "esp32", "transport": "bth"}, "e",
     )
     assert bluetooth["transport"] == "BTH"
 
 
 def test_esp32_esp_idf_implies_ethernet():
     model = v2.load_and_normalize(
-        {"name": "e", "target": "esp32", "framework": "esp_idf"}, "e"
+        {"name": "e", "target": "esp32", "framework": "esp_idf"}, "e",
     )
     assert model["framework"] == "esp_idf"
     assert model["transport"] == "ETH"
@@ -95,18 +95,18 @@ def test_esp32_esp_idf_implies_ethernet():
 def test_esp32_platformio_transport_guidance():
     with pytest.raises(ValueError, match="ESP-IDF backend"):
         v2.load_and_normalize(
-            {"name": "e", "target": "esp32", "transport": "ETH"}, "e"
+            {"name": "e", "target": "esp32", "transport": "ETH"}, "e",
         )
     with pytest.raises(ValueError, match="generic 'arduino' target"):
         v2.load_and_normalize(
-            {"name": "e", "target": "esp32", "transport": "CAN"}, "e"
+            {"name": "e", "target": "esp32", "transport": "CAN"}, "e",
         )
 
 
 def test_framework_requires_esp32_target():
     with pytest.raises(ValueError, match="requires target 'esp32'"):
         v2.load_and_normalize(
-            {"name": "x", "target": "pc", "framework": "platformio"}, "x"
+            {"name": "x", "target": "pc", "framework": "platformio"}, "x",
         )
 
 
@@ -148,7 +148,7 @@ def test_canonical_export_and_migration_keep_new_keys_stable():
 def test_board_cli_override_flows_into_model(tmp_path):
     config = tmp_path / "cli.json"
     config.write_text(
-        json.dumps({"name": "cli", "target": "esp32"}), encoding="utf-8"
+        json.dumps({"name": "cli", "target": "esp32"}), encoding="utf-8",
     )
     generator = AppGenerator(
         str(config),
@@ -224,9 +224,7 @@ def test_legacy_targets_keep_their_artifact_naming(tmp_path):
         name="legacy_pc",
         prepare_files=False,
     )
-    # PC reuses the legacy formula whose folder component comes from the
-    # generated/<model-name> directory, not from the JSON file name.
-    assert pc.elf_file.name == "legacy_p.ino.elf"  # historical quirk retained
+    assert pc.elf_file.name in ("legacy_p", "legacy_p.exe")
 
 
 @requires_repo_assets
@@ -247,7 +245,7 @@ def test_generate_creates_complete_pico_project(tmp_path, monkeypatch):
     expected = {
         "CMakeLists.txt",
         "main.c",
-        "flsemu_backend.c",
+        # "flsemu_backend.c",
         "tusb_config.h",
         "usb_descriptors.c",
         "xcp_config.h",
@@ -263,8 +261,8 @@ def test_generate_creates_complete_pico_project(tmp_path, monkeypatch):
     main_c = (out / "main.c").read_text(encoding="utf-8")
     assert "XcpDaq_TriggerEvent(0U)" in main_c
     assert "Xcp_HookFunction_AddressMapper" in main_c
-    # Deterministic virtual addressing filled the measurement address.
-    assert "0x20000000" in main_c
+    assert "volatile uint32_t xcp_measurement_0" in main_c
+    assert "FlsEmu_" not in main_c
 
     config_header = (out / "xcp_config.h").read_text(encoding="utf-8")
     assert "#define TP_SXI" in config_header
@@ -286,8 +284,8 @@ def test_generate_creates_esp32_platformio_projects(tmp_path, monkeypatch):
     assert "board = esp32doit-devkit-v1" in ini
     assert "-DARDUINO_USB_CDC_ON_BOOT=1" in ini
     assert (sxi.output_path / "xcp.h").is_file()
-    assert (sxi.output_path / "flsemu_common.c").is_file()
-    assert (sxi.output_path / "flsemu_xcp.c").is_file()
+    # assert (sxi.output_path / "flsemu_common.c").is_file()
+    # assert (sxi.output_path / "flsemu_xcp.c").is_file()
     assert (sxi.output_path / "main.cpp").is_file()
 
     bth = _model(
@@ -314,7 +312,7 @@ def test_generate_creates_esp32_idf_project(tmp_path, monkeypatch):
     assert (out / "sdkconfig").is_file()
     assert (out / "main" / "CMakeLists.txt").is_file()
     assert (out / "main" / "application.c").is_file()
-    assert (out / "main" / "flsemu_backend.c").is_file()
+    # assert (out / "main" / "flsemu_backend.c").is_file()
     assert (out / "main" / "idf_component.yml").is_file()
 
     component_cmake = (out / "main" / "CMakeLists.txt").read_text(encoding="utf-8")
@@ -328,7 +326,7 @@ def test_generate_creates_esp32_idf_project(tmp_path, monkeypatch):
 
 
 @requires_repo_assets
-def test_a2l_without_build_uses_virtual_addresses(tmp_path, monkeypatch):
+def test_a2l_requires_built_elf_and_uses_its_symbols(tmp_path, monkeypatch):
     monkeypatch.setenv("CXCP_SRC_PATH", str(REPO_ROOT))
     generator = _model(
         tmp_path,
@@ -343,25 +341,35 @@ def test_a2l_without_build_uses_virtual_addresses(tmp_path, monkeypatch):
                     "event": 0,
                     "interval_ms": 7,
                     "measurements": ["alpha"],
-                }
+                },
             ],
         },
+    )
+    with pytest.raises(FileNotFoundError, match="build the project first"):
+        generator.create_a2l_artifacts(force=True)
+
+    generator.elf_file.parent.mkdir(parents=True)
+    generator.elf_file.write_bytes(b"ELF placeholder")
+    monkeypatch.setattr(
+        "pyxcp_appgen.main.utils.load_symbol_addresses_from_elf",
+        lambda path, names: {"xcp_measurement_0": 0x20003100},
     )
     generator.create_a2l_artifacts(force=True)
 
     a2l_text = generator.a2l_file.read_text(encoding="utf-8")
     assert "/begin MEASUREMENT alpha" in a2l_text
-    assert "ADDR_EPK 0x80000000" in a2l_text
+    assert "ECU_ADDRESS 0x20003100" in a2l_text
+    assert "ADDR_EPK" not in a2l_text
 
     recorder = json.loads(generator.xcp_rec_config_file.read_text(encoding="utf-8"))
     entry = recorder["daq_lists"][0]["measurements"][0]
     assert entry[0] == "alpha"
-    assert entry[1] == 0x20000000  # deterministic RAM-segment allocation
+    assert entry[1] == 0x20003100
 
     address_map = json.loads(
-        (generator.output_path / "address_map.json").read_text(encoding="utf-8")
+        (generator.output_path / "address_map.json").read_text(encoding="utf-8"),
     )
-    assert address_map["alpha"] == 0x20000000
+    assert address_map["alpha"] == 0x20003100
 
 
 def test_find_boot_volume_returns_optional_path():

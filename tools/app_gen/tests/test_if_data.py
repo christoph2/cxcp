@@ -5,8 +5,15 @@ import pytest
 
 from pyxcp_appgen import utils, v2
 from pyxcp_appgen.main import AppGenerator, TEMPLATES_DIR
-from pyxcp_appgen.pc import assign_measurement_addresses
 from pyxcp_appgen.renderer import Renderer
+
+
+def _stub_symbols(generator, monkeypatch):
+    generator.elf_file.parent.mkdir(parents=True, exist_ok=True)
+    generator.elf_file.write_bytes(b"binary")
+    lookup = lambda path, names: {name: 0x1234 for name in names}
+    monkeypatch.setattr(utils, "load_symbol_addresses_from_pe", lookup)
+    monkeypatch.setattr(utils, "load_symbol_addresses_from_elf", lookup)
 
 
 @pytest.mark.parametrize(
@@ -18,7 +25,7 @@ from pyxcp_appgen.renderer import Renderer
         ({"slave": True, "master": {"max_bs": 2}}, ("SLAVE", "MASTER 0x2 0x0")),
     ],
 )
-def test_block_mode_and_events_match_generated_config(tmp_path, block, expected):
+def test_block_mode_and_events_match_generated_config(tmp_path, monkeypatch, block, expected):
     document = {
         "name": "if_data",
         "target": "pc",
@@ -37,6 +44,7 @@ def test_block_mode_and_events_match_generated_config(tmp_path, block, expected)
     model_path.write_text(json.dumps(document), encoding="utf-8")
     generator = AppGenerator(str(model_path))
     generator.generate()
+    _stub_symbols(generator, monkeypatch)
     generator.create_a2l_artifacts()
 
     output = generator.output_path
@@ -67,7 +75,7 @@ def test_block_mode_and_events_match_generated_config(tmp_path, block, expected)
     assert "BYTE_ORDER MSB_LAST" in text
 
 
-def test_block_mode_implicitly_enables_download_next(tmp_path):
+def test_block_mode_implicitly_enables_download_next(tmp_path, monkeypatch):
     document = {
         "name": "implicit", "target": "pc", "optional_commands": ["GET_ID"],
         "protocol": {"block_mode": {"master": {"max_bs": 4}}},
@@ -75,6 +83,7 @@ def test_block_mode_implicitly_enables_download_next(tmp_path):
     path = tmp_path / "model.json"
     path.write_text(json.dumps(document), encoding="utf-8")
     generator = AppGenerator(str(path))
+    _stub_symbols(generator, monkeypatch)
     generator.create_a2l_artifacts()
     assert "#define XCP_ENABLE_DOWNLOAD_NEXT    XCP_ON" in generator.xcp_config_file.read_text(encoding="utf-8")
     assert "OPTIONAL_CMD DOWNLOAD_NEXT" in generator.a2l_file.read_text(encoding="utf-8")
@@ -83,7 +92,7 @@ def test_block_mode_implicitly_enables_download_next(tmp_path):
 def test_can_packet_sizes_and_transport_match_firmware(tmp_path):
     model = v2.normalize_v2({"name": "can", "transport": "CAN", "optional_commands": []})
     output = tmp_path / "can.a2l"
-    Renderer(TEMPLATES_DIR, model, {}).render_a2l(output)
+    Renderer(TEMPLATES_DIR, model, {"measurement": 0x1234}).render_a2l(output)
     text = output.read_text(encoding="utf-8")
     assert "0x8 0x8 BYTE_ORDER_MSB_LAST" in text
     assert "GRANULARITY_ODT_ENTRY_SIZE_DAQ_BYTE 0x7" in text
@@ -125,7 +134,7 @@ def test_large_ethernet_dto_and_sxi_length_limit(tmp_path):
     protocol = {"max_cto": 255, "max_dto": 1500}
     model = v2.normalize_v2({"name": "large_dto", "target": "pc", "protocol": protocol})
     output = tmp_path / "large_dto.a2l"
-    Renderer(TEMPLATES_DIR, model, {}).render_a2l(output)
+    Renderer(TEMPLATES_DIR, model, {"measurement": 0x1234}).render_a2l(output)
     text = output.read_text(encoding="utf-8")
     assert "0xff 0x5dc BYTE_ORDER_MSB_LAST" in text
     assert "GRANULARITY_ODT_ENTRY_SIZE_DAQ_BYTE 0xdb" in text
@@ -156,7 +165,6 @@ def test_embedded_event_tables_use_channel_numbers(tmp_path, target, framework, 
     if framework:
         document["framework"] = framework
     model = v2.normalize_v2(document)
-    assign_measurement_addresses(model["measurements"], model["segments"])
     renderer = Renderer(TEMPLATES_DIR, model, {})
     if target == "pico":
         renderer.render_pico_project(tmp_path)
@@ -174,7 +182,7 @@ def test_a2l_refreshes_when_model_changes_without_new_elf(tmp_path, monkeypatch)
     path = tmp_path / "model.json"
     model = {"name": "embedded", "target": "arduino", "protocol": {}}
     path.write_text(json.dumps(model), encoding="utf-8")
-    monkeypatch.setattr(AppGenerator, "load_symbol_addresses", lambda self: None)
+    monkeypatch.setattr(utils, "load_symbol_addresses_from_elf", lambda path, names: {name: 0x1234 for name in names})
     generator = AppGenerator(str(path), select_board=False, prepare_files=False)
     generator.elf_file.parent.mkdir(parents=True)
     generator.elf_file.write_bytes(b"ELF placeholder")

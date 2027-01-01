@@ -23,15 +23,12 @@ set(CXCP_SOURCES
     "${cmake}{CXCP_SRC_PATH}/src/hw/threads.c"
     "${cmake}{CXCP_SRC_PATH}/src/tl/eth/common.c"
     "${cmake}{CXCP_SRC_PATH}/src/tl/xcp_tl_timeout.c"
-    "${cmake}{CXCP_SRC_PATH}/flsemu/common.c"
-    "${cmake}{CXCP_SRC_PATH}/flsemu/flsemu_xcp.c"
 )
 
 if(WIN32)
     list(APPEND CXCP_SOURCES
         "${cmake}{CXCP_SRC_PATH}/src/hw/win/hw.c"
         "${cmake}{CXCP_SRC_PATH}/src/tl/eth/wineth.c"
-        "${cmake}{CXCP_SRC_PATH}/flsemu/win/flsemu.c"
     )
     set(CXCP_PLATFORM_LIBS ws2_32 Iphlpapi)
 elseif(APPLE)
@@ -39,7 +36,6 @@ elseif(APPLE)
         "${cmake}{CXCP_SRC_PATH}/src/hw/posix/hw.c"
         "${cmake}{CXCP_SRC_PATH}/src/hw/macos/hw.c"
         "${cmake}{CXCP_SRC_PATH}/src/tl/eth/linuxeth.c"
-        "${cmake}{CXCP_SRC_PATH}/flsemu/posix/flsemu.c"
     )
     set(CXCP_PLATFORM_LIBS pthread)
 else()
@@ -47,17 +43,20 @@ else()
         "${cmake}{CXCP_SRC_PATH}/src/hw/posix/hw.c"
         "${cmake}{CXCP_SRC_PATH}/src/hw/linux/hw.c"
         "${cmake}{CXCP_SRC_PATH}/src/tl/eth/linuxeth.c"
-        "${cmake}{CXCP_SRC_PATH}/flsemu/posix/flsemu.c"
     )
     set(CXCP_PLATFORM_LIBS pthread rt dl)
 endif()
 
 add_executable(${name} main.cpp application.cpp ${cmake}{CXCP_SOURCES})
 target_include_directories(${name} PRIVATE
-    "${cmake}{CMAKE_CURRENT_SOURCE_DIR}" "${cmake}{CXCP_SRC_PATH}/inc" "${cmake}{CXCP_SRC_PATH}/flsemu")
+    "${cmake}{CMAKE_CURRENT_SOURCE_DIR}" "${cmake}{CXCP_SRC_PATH}/inc")
 target_compile_features(${name} PRIVATE c_std_11 cxx_std_17)
+target_compile_definitions(${name} PRIVATE XCP_DISABLE_FLSEMU_UI)
 target_link_libraries(${name} PRIVATE ${cmake}{CXCP_PLATFORM_LIBS})
-if(NOT MSVC)
+if(MSVC)
+    target_compile_options(${name} PRIVATE /Zi)
+    target_link_options(${name} PRIVATE /DEBUG)
+else()
     target_compile_definitions(${name} PRIVATE _GNU_SOURCE)
 endif()
 install(TARGETS ${name} RUNTIME DESTINATION "${cmake}{CMAKE_CURRENT_SOURCE_DIR}/.")

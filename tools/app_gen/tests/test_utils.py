@@ -81,15 +81,11 @@ def test_c_to_asam_type():
 def test_load_pe_symbols_returns_rvas_without_image_base(tmp_path, monkeypatch):
     class FakePeParser:
         def __init__(self, filename):
-            self.sections = [{"virtual_address": 0x2000}]
-            self.symbols = [
-                {"name": "coff_symbol", "value": 0x24, "section_number": 1},
-                {"name": "pdb_symbol", "value": 0x140003000},
-            ]
             self.closed = False
 
-        def image_base(self):
-            return 0x140000000
+        def symbol_addresses(self, names):
+            assert names == ["coff_symbol", "pdb_symbol"]
+            return {"coff_symbol": 0x2024, "pdb_symbol": 0x3000}
 
         def close(self):
             self.closed = True

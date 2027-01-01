@@ -17,7 +17,7 @@ def test_save_defaults_does_not_require_board_or_xcp_header(tmp_path):
     assert saved["target"] == "arduino"
     assert saved["transport"] == "SXI"
     assert saved["groups"][0]["measurements"] == ["measurement"]
-    assert saved["segments"][0]["name"] == "calibration"
+    assert saved["segments"] == []
     assert "GET_VERSION" in saved["optional_commands"]
     assert not (tmp_path / "sketch" / "xcp_config.h").exists()
 

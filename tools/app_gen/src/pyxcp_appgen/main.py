@@ -18,17 +18,17 @@ from rich.table import Table
 
 from pyxcp_appgen import utils, v2
 from pyxcp_appgen.arduino import ArduinoManager
-from pyxcp_appgen.cxcp_config_defaults import DEFAULT_SPEC_PATH, render_xcp_config
+from pyxcp_appgen.cxcp_config_defaults import (
+    DEFAULT_SPEC_PATH,
+    OPTIONAL_COMMANDS_BY_GROUP,
+    render_xcp_config,
+)
 from pyxcp_appgen.embedded import (
     Esp32IdfManager,
     Esp32PlatformIoManager,
     PicoManager,
 )
-from pyxcp_appgen.pc import (
-    PcManager,
-    assign_measurement_addresses,
-    assign_pe_rva_addresses,
-)
+from pyxcp_appgen.pc import PcManager
 from pyxcp_appgen.renderer import Renderer
 from pyxcp_appgen.state import ProjectState
 
@@ -107,7 +107,8 @@ class AppGenerator:
 
         self.arduino_manager = (
             ArduinoManager(self.sketch_pth, verbose=verbose)
-            if self.target == "arduino" else None
+            if self.target == "arduino"
+            else None
         )
         self._resolve_endianness()
         if prepare_files:
@@ -128,18 +129,18 @@ class AppGenerator:
     @property
     def elf_file(self) -> Path:
         """Location of the firmware image produced by each target's toolchain."""
-        if self.target in ("arduino", "pc"):
-            # Legacy naming kept verbatim: arduino-cli names the ELF after the
-            # full sketch file ("<folder>.ino.elf"); the pc branch never consumed
-            # this path meaningfully (PE endianness detection ignores its argument).
+        if self.target == "arduino":
             return self.sketch_pth / "arduino-build" / f"{self.sketch_ino.name}.elf"
+        if self.target == "pc":
+            build = self.output_path / "build"
+            executable = self.model["name"] + (".exe" if sys.platform == "win32" else "")
+            candidates = [build / executable, build / "Debug" / executable]
+            return next((path for path in candidates if path.is_file()), candidates[0])
         if self.target == "pico":
             # pico_add_extra_outputs writes <project>.elf beside the UF2/BIN outputs.
             return self.output_path / "build" / f"{self.model['name']}.elf"
         if self.framework == "platformio":
-            return (
-                self.output_path / ".pio" / "build" / "xcp_app" / "firmware.elf"
-            )
+            return self.output_path / ".pio" / "build" / "xcp_app" / "firmware.elf"
         # esp_idf: default build directory named after project(${name}).
         return self.output_path / "build" / f"{self.model['name']}.elf"
 
@@ -150,7 +151,9 @@ class AppGenerator:
             order = utils.get_byte_order_from_pe(self.elf_file)
         else:
             order = utils.get_byte_order_from_elf(self.elf_file)
-        self.model["endianness"] = order.value if isinstance(order, utils.ByteOrder) else order
+        self.model["endianness"] = (
+            order.value if isinstance(order, utils.ByteOrder) else order
+        )
 
     def _handle_board_selection(self) -> None:
         available_boards: dict[str, str] = {}
@@ -183,8 +186,12 @@ class AppGenerator:
                     return  # Board is still valid
                 else:
                     av_fqbn = available_boards.get(port)
-                    if av_fqbn and av_fqbn.startswith("esp32") and fqbn.startswith(
+                    if (
+                        av_fqbn
+                        and av_fqbn.startswith("esp32")
+                        and fqbn.startswith(
                             "esp32",
+                        )
                     ):
                         # Special case ESP32: Override genereic
                         # "esp32:esp32:esp32_family"
@@ -209,7 +216,8 @@ class AppGenerator:
                 v2.canonical_for_export(self.model),
                 indent=2,
                 ensure_ascii=False,
-            ) + "\n",
+            )
+            + "\n",
             encoding="utf-8",
         )
         self.logger.info(f"Saved completed configuration: {self.project_config_file}")
@@ -233,14 +241,15 @@ class AppGenerator:
         if source_hash is None and not destination.exists():
             raise FileNotFoundError(
                 f"{relative_source} not found. Set CXCP_SRC_PATH to the cXCP "
-                "repository root so the asset can be copied."
+                "repository root so the asset can be copied.",
             )
 
         copy_needed = source_hash is not None and source_hash != dest_hash
         if copy_needed:
             if source is None or not source.exists():
                 raise FileNotFoundError(
-                    f"Cannot copy {relative_source} because no source path is available."
+                    f"Cannot copy {relative_source} because no source path is "
+                    f"available.",
                 )
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, destination)
@@ -253,7 +262,10 @@ class AppGenerator:
         """Distribute toolchain-specific repository assets into the output tree."""
         if self.target == "arduino":
             # Single-header cXCP distribution next to the sketch sources.
-            self._sync_repo_asset(os.path.join("tools", "xcp.h"), self.sketch_pth / "xcp.h")
+            self._sync_repo_asset(
+                os.path.join("tools", "xcp.h"),
+                self.sketch_pth / "xcp.h",
+            )
             return
 
         if self.target == "pico":
@@ -270,21 +282,16 @@ class AppGenerator:
 
         if self.target == "esp32":
             if self.framework == "platformio":
-                # Same single-header distribution as Arduino sketches; the Flash
-                # Emulator is not amalgamated there, so ship its two units too.
+                # Same single-header distribution as Arduino sketches.
                 self._sync_repo_asset(
-                    os.path.join("tools", "xcp.h"), self.output_path / "xcp.h"
-                )
-                self._sync_repo_asset(
-                    os.path.join("flsemu", "common.c"), self.output_path / "flsemu_common.c"
-                )
-                self._sync_repo_asset(
-                    os.path.join("flsemu", "flsemu_xcp.c"), self.output_path / "flsemu_xcp.c"
+                    os.path.join("tools", "xcp.h"),
+                    self.output_path / "xcp.h",
                 )
             else:  # esp_idf references cXCP sources via CXCP_SRC_PATH at build time
                 example_dir = os.path.join("examples", "ESP32")
                 self._sync_repo_asset(
-                    os.path.join(example_dir, "sdkconfig"), self.output_path / "sdkconfig"
+                    os.path.join(example_dir, "sdkconfig"),
+                    self.output_path / "sdkconfig",
                 )
                 self._sync_repo_asset(
                     os.path.join(example_dir, "main", "idf_component.yml"),
@@ -319,7 +326,9 @@ class AppGenerator:
                 "PlatformIO" if self.framework == "platformio" else "ESP-IDF"
             )
             board = self.model.get("board")
-            platform_name = f"ESP32 ({framework_label}" + (f", {board})" if board else ")")
+            platform_name = f"ESP32 ({framework_label}" + (
+                f", {board})" if board else ")"
+            )
         else:
             platform_name = self.target
 
@@ -329,14 +338,15 @@ class AppGenerator:
         overrides["XCP_GET_ID_0"] = platform_display_name
         overrides["XCP_GET_ID_1"] = platform_display_name
 
-        extras = {"XCP_DAQ_MAX_EVENT_CHANNEL": len(utils.event_slots(self.model["groups"]))}
+        extras = {
+            "XCP_DAQ_MAX_EVENT_CHANNEL": len(utils.event_slots(self.model["groups"])),
+        }
         protocol = self.model.get("protocol", {})
         utils.protocol_packet_sizes(protocol, self.transport)
         overrides["XCP_MAX_CTO"] = protocol["max_cto"]
         overrides["XCP_MAX_DTO"] = protocol["max_dto"]
 
-        # Every Flash-Emulator-backed target routes memory through its virtual
-        # segment map; Arduino sketches keep direct addressing as before.
+        # Native and embedded generated projects provide their own mapper.
         if self.target in ("pc", "pico", "esp32"):
             overrides["XCP_ENABLE_ADDRESS_MAPPER"] = True
         if protocol:
@@ -352,13 +362,23 @@ class AppGenerator:
                 overrides["XCP_ENABLE_SLAVE_BLOCKMODE"] = "XCP_ON"
                 overrides["XCP_ENABLE_CAL_COMMANDS"] = "XCP_ON"
         selected_commands = utils.effective_optional_commands(self.model)
+        if self.target in ("pc", "pico", "esp32") and set(selected_commands) & set(
+            OPTIONAL_COMMANDS_BY_GROUP["cmd_pag"]
+        ):
+            raise ValueError("Generated PC and MCU projects do not provide PAG hooks.")
         config_inputs = {
             "transport": self.transport,
             "overrides": overrides,
             "extras": extras,
             "optional_commands": selected_commands,
         }
-        needs_regen = needs_regen or self.state.state.get("last_xcp_config_inputs") != config_inputs
+        needs_regen = (
+            needs_regen
+            or self.state.state.get(
+                "last_xcp_config_inputs",
+            )
+            != config_inputs
+        )
         if needs_regen:
             render_xcp_config(
                 dest,
@@ -372,56 +392,14 @@ class AppGenerator:
         self.state.update_hash(dest)
         self.state.update_hash(spec_path)
 
-    def _assign_measurement_address_map(self) -> dict[str, int]:
-        """Deterministically map measurement virtual addresses (idempotent).
-
-        Shared by every Flash-Emulator-backed target: fills omitted addresses
-        from the first RAM segment so generated sources, A2L and recorder
-        config agree on one virtual memory layout.
-        """
-        measurements = self.model["measurements"]
-        self.symbol_addresses = assign_measurement_addresses(
-            measurements,
-            self.model["segments"],
-        )
-        self.renderer.symbol_addresses = self.symbol_addresses
-        return self.symbol_addresses
-
-    def _assign_pc_addresses(self) -> None:
-        """Complete the PC address map and overlay PE/COFF RVAs when configured."""
-        measurements = self.model["measurements"]
-        self._assign_measurement_address_map()
-        pe_symbols = self.model.get("pe_symbols")
-        if pe_symbols:
-            pe_file = self.base_dir / pe_symbols["file"]
-            rvas = utils.load_symbol_addresses_from_pe(
-                pe_file,
-                list(pe_symbols["aliases"].values()),
-            )
-            self.symbol_addresses.update(
-                assign_pe_rva_addresses(
-                    measurements,
-                    self.model["segments"],
-                    rvas,
-                    pe_symbols["rva_base"],
-                    pe_symbols["aliases"],
-                    pe_symbols["required"],
-                ),
-            )
-        self.renderer.symbol_addresses = self.symbol_addresses
-
     def generate(self, force: bool = False) -> None:
         """Generates the target-specific application sources."""
         if self.target == "pc":
-            self._assign_pc_addresses()
             self.renderer.render_pc_project(self.output_path)
             self.logger.info("PC project successfully generated.")
             return
 
         if self.target in ("pico", "esp32"):
-            # Microcontroller projects share the PC-style virtual address map;
-            # real ELF symbols are only an optional enrichment during 'a2l'.
-            self._assign_measurement_address_map()
             if self.target == "pico":
                 self.renderer.render_pico_project(self.output_path)
             elif self.framework == "platformio":
@@ -429,7 +407,7 @@ class AppGenerator:
             else:
                 self.renderer.render_esp32_idf_project(self.output_path)
             self.logger.info(
-                f"{self.model['name']} {self.target} project successfully generated."
+                f"{self.model['name']} {self.target} project successfully generated.",
             )
             return
 
@@ -516,93 +494,37 @@ class AppGenerator:
 
     def create_a2l_artifacts(self, force: bool = False) -> None:
         """Extracts symbols and generates A2L + pyXCP config."""
-        if self.target == "pc":
-            # Re-derive the deterministic address map so a standalone 'a2l'
-            # run (fresh process) stays consistent with 'generate'.
-            self._assign_pc_addresses()
-            self.renderer.render_a2l(self.output_path / self.a2l_file.name)
-            self.renderer.render_xcp_rec_config(
-                self.output_path / self.xcp_rec_config_file.name,
-            )
-            self.renderer.render_address_map(self.output_path / "address_map.json")
-            return
-
-        if self.target in ("pico", "esp32"):
-            # Standalone runs re-derive the deterministic virtual map; firmware
-            # symbols merely enrich it because measurements may live entirely
-            # in mapped Flash-Emulator memory instead of visible ELF globals.
-            self._assign_measurement_address_map()
-            elf_exists = self.elf_file.exists()
-            if elf_exists:
-                try:
-                    self.symbol_addresses.update(
-                        utils.load_symbol_addresses_from_elf(
-                            self.elf_file,
-                            [
-                                measurement.get("name")
-                                for measurement in self.model["measurements"]
-                                if measurement.get("name")
-                            ],
-                        ),
-                    )
-                    self.renderer.symbol_addresses = self.symbol_addresses
-                except Exception as exc:  # noqa: BLE001 - parser errors stay non-fatal
-                    self.logger.warning(
-                        "ELF symbol lookup failed (%s); continuing with the "
-                        "configured virtual addresses.", exc,
-                    )
-            else:
-                self.logger.info(
-                    "No firmware ELF yet; generating the A2L from configured "
-                    "addresses."
-                )
-
-            elf_changed = elf_exists and self.state.elf_changed_since_last_a2l(
-                self.elf_file,
-            )
-
-            if (
-                force
-                or elf_changed
-                or self.state.file_is_modified(self.a2l_file)
-            ):
-                self.renderer.render_a2l(self.a2l_file)
-                self.state.update_hash(self.a2l_file)
-                self.logger.info(f"A2L file generated: {self.a2l_file}")
-
-            if (
-                force
-                or elf_changed
-                or self.state.file_is_modified(self.xcp_rec_config_file)
-            ):
-                self.renderer.render_xcp_rec_config(self.xcp_rec_config_file)
-                self.state.update_hash(self.xcp_rec_config_file)
-                self.logger.info(
-                    f"XCP recorder config generated: {self.xcp_rec_config_file}",
-                )
-
-            self.renderer.render_address_map(self.output_path / "address_map.json")
-            if elf_changed:
-                self.state.update_last_a2l_elf_hash(self.elf_file)
-            return
-
-        if not self.elf_file.exists():
-            raise FileNotFoundError("ELF file missing. Please build first.")
-
-        self.load_symbol_addresses()
+        artifact = self.load_symbol_addresses()
         self.renderer.symbol_addresses = self.symbol_addresses
-
-        elf_changed = self.state.elf_changed_since_last_a2l(self.elf_file)
+        self._resolve_endianness()
+        elf_changed = self.state.elf_changed_since_last_a2l(artifact)
+        symbols_changed = self.symbol_addresses != self.state.state.get(
+            "last_a2l_symbol_addresses",
+        )
         model_hash = utils.sha256_hash_of_file(self.project_config_file)
         model_changed = model_hash != self.state.state.get("last_a2l_model_hash")
 
-        if force or elf_changed or model_changed or self.state.file_is_modified(self.a2l_file):
+        if (
+            force
+            or elf_changed
+            or symbols_changed
+            or model_changed
+            or self.state.file_is_modified(
+                self.a2l_file,
+            )
+        ):
             self.renderer.render_a2l(self.a2l_file)
             self.state.update_hash(self.a2l_file)
             self.logger.info(f"A2L file generated: {self.a2l_file}")
 
-        if force or elf_changed or model_changed or self.state.file_is_modified(
+        if (
+            force
+            or elf_changed
+            or symbols_changed
+            or model_changed
+            or self.state.file_is_modified(
                 self.xcp_rec_config_file,
+            )
         ):
             self.renderer.render_xcp_rec_config(self.xcp_rec_config_file)
             self.state.update_hash(self.xcp_rec_config_file)
@@ -610,13 +532,18 @@ class AppGenerator:
                 f"XCP recorder config generated: {self.xcp_rec_config_file}",
             )
         if elf_changed:
-            self.state.update_last_a2l_elf_hash(self.elf_file)
+            self.state.update_last_a2l_elf_hash(artifact)
+        if self.target != "arduino":
+            self.renderer.render_address_map(self.output_path / "address_map.json")
         self.state.state["last_a2l_model_hash"] = model_hash
+        self.state.state["last_a2l_symbol_addresses"] = self.symbol_addresses.copy()
 
     def upload(self) -> None:
         """Uploads the generated firmware to the board."""
         if self.target == "pc":
-            raise RuntimeError("The PC target runs natively; there is nothing to upload.")
+            raise RuntimeError(
+                "The PC target runs natively; there is nothing to upload.",
+            )
         if self.target in ("pico", "esp32"):
             manager = self._embedded_manager()
             if isinstance(manager, (Esp32IdfManager, Esp32PlatformIoManager)):
@@ -649,13 +576,39 @@ class AppGenerator:
             )
         self.arduino_manager.clean()
 
-    def load_symbol_addresses(self) -> None:
-        meas = self.renderer.get_measurements()
-        symbol_list = [m.get("name") for m in meas if m.get("name")]
-        self.symbol_addresses = utils.load_symbol_addresses_from_elf(
-            self.elf_file,
-            symbol_list,
-        )
+    def load_symbol_addresses(self) -> Path:
+        pe_config = self.model.get("pe_symbols")
+        if self.target == "pc" and sys.platform == "darwin":
+            raise RuntimeError("The macOS PC address mapper does not support executable symbols.")
+        if pe_config and (sys.platform != "win32" or self.target != "pc"):
+            raise ValueError("'pe_symbols' requires a Windows PC target.")
+        if pe_config and (pe_config["rva_base"] != 0 or not pe_config["required"]):
+            raise ValueError("PE symbols must use rva_base=0 and required=true.")
+        artifact = self.base_dir / pe_config["file"] if pe_config else self.elf_file
+        if not artifact.is_file():
+            raise FileNotFoundError(f"Executable {artifact} not found; build the project first.")
+        aliases = pe_config["aliases"] if pe_config else {}
+        symbols = {}
+        for measurement in self.renderer.get_measurements():
+            if self.target != "arduino" and int(measurement.get("extension") or 0) != 0:
+                raise ValueError("Generated measurement symbols require address extension 0.")
+            name = measurement["name"]
+            pe_symbol = measurement.get("pe_symbol")
+            if pe_symbol and (self.target != "pc" or sys.platform != "win32"):
+                raise ValueError("'pe_symbol' requires a Windows PC target.")
+            symbols[name] = pe_symbol or aliases.get(name) or self.renderer.measurement_symbol(measurement)
+        if self.target == "pc" and sys.platform == "win32":
+            addresses = utils.load_symbol_addresses_from_pe(artifact, list(symbols.values()))
+        else:
+            addresses = utils.load_symbol_addresses_from_elf(artifact, list(symbols.values()))
+        missing = [symbol for symbol in symbols.values() if symbol not in addresses]
+        if missing:
+            raise ValueError(f"Executable {artifact} is missing measurement symbols: {missing}.")
+        self.symbol_addresses = {name: addresses[symbol] for name, symbol in symbols.items()}
+        for name, address in self.symbol_addresses.items():
+            if not isinstance(address, int) or not 0 <= address <= 0xFFFFFFFF:
+                raise ValueError(f"Symbol {name!r} address {address!r} does not fit an XCP address.")
+        return artifact
 
     def discover_board(self, available_boards: dict[str, str]) -> Any | None:
         found_boards = discover_boards()
@@ -691,7 +644,9 @@ class AppGenerator:
 
 def main() -> None:
     logging.basicConfig(
-        level="INFO", format="%(message)s", datefmt="[%X]",
+        level="INFO",
+        format="%(message)s",
+        datefmt="[%X]",
         handlers=[RichHandler(rich_tracebacks=True)],
     )
 
@@ -699,7 +654,9 @@ def main() -> None:
     parser.add_argument("json_model", help="Path to the project JSON model file")
     parser.add_argument("--port", help="Port used for build/upload flows (e.g., COM4)")
     parser.add_argument(
-        "-v", "--verbose", action="store_true",
+        "-v",
+        "--verbose",
+        action="store_true",
         help="Show verbose arduino-cli output for build and upload",
     )
     parser.add_argument(
@@ -739,7 +696,8 @@ def main() -> None:
     a2l_parser.add_argument("--force", action="store_true", help="Force A2L generation")
 
     subparsers.add_parser(
-        "upload", help="Flash/upload the built firmware to the board",
+        "upload",
+        help="Flash/upload the built firmware to the board",
     )
     subparsers.add_parser("clean", help="Clean build artifacts")
     subparsers.add_parser(
@@ -758,7 +716,10 @@ def main() -> None:
     )
     for subparser in subparsers.choices.values():
         subparser.add_argument(
-            "-v", "--verbose", action="store_true", default=argparse.SUPPRESS,
+            "-v",
+            "--verbose",
+            action="store_true",
+            default=argparse.SUPPRESS,
             help="Show verbose arduino-cli output for build and upload",
         )
 
@@ -790,7 +751,10 @@ def main() -> None:
             return
 
         gen = AppGenerator(
-            args.json_model, port=args.port, fqbn=args.fqbn, board=args.board,
+            args.json_model,
+            port=args.port,
+            fqbn=args.fqbn,
+            board=args.board,
             verbose=args.verbose,
         )
         force = getattr(args, "force", False)

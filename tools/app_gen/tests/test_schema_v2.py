@@ -6,7 +6,6 @@ import pytest
 from pyxcp_appgen import utils, v2
 from pyxcp_appgen.main import AppGenerator
 from pyxcp_appgen.model import PROTOCOL_DEFAULT
-from pyxcp_appgen.pc import assign_measurement_addresses
 from pyxcp_appgen.renderer import Renderer
 
 
@@ -24,7 +23,7 @@ def test_v2_minimal_defaults():
     assert model["measurements"][0]["name"] == "measurement"
     assert model["groups"][0]["measurements"] == ["measurement"]
     assert model["groups"][0]["interval_ms"] == 10
-    assert [segment["name"] for segment in model["segments"]] == ["calibration", "measurements"]
+    assert model["segments"] == []
     assert model["a2l"]["asap2_version"] == [1, 71]
     assert model["a2l"]["project_no"] == "DEMO"
     assert model["protocol"] == {
@@ -310,9 +309,7 @@ def test_a2l_derives_daq_events_and_group_membership(tmp_path):
         "groups": [{"name": "tick", "interval_ms": 7, "measurements": ["alpha"]}],
     }
     model = v2.normalize_v2(document, "derive")
-    assign_measurement_addresses(model["measurements"], model["segments"])
-
-    renderer = Renderer(_templates(), model, {})
+    renderer = Renderer(_templates(), model, {"alpha": 0x1234, "beta": 0x5678})
     a2l_path = tmp_path / "derive.a2l"
     renderer.render_a2l(a2l_path)
     text = a2l_path.read_text(encoding="utf-8")
@@ -327,18 +324,14 @@ def test_a2l_derives_daq_events_and_group_membership(tmp_path):
     # Measurements outside any group carry no DAQ_EVENT block
     beta_block = text.split("/begin MEASUREMENT beta")[1].split("/end MEASUREMENT")[0]
     assert "DAQ_EVENT" not in beta_block
-    # D5: MOD_PAR derived from the unified segments
-    assert 'EPK "derive_EPK"' in text
-    assert "ADDR_EPK 0x80000000" in text
-    assert "/begin MEMORY_SEGMENT calibration" in text
+    assert "/begin MOD_PAR" not in text
     # Endianness default flows into MOD_COMMON
     assert "BYTE_ORDER MSB_LAST" in text
 
     variable_model = v2.normalize_v2(
         {**document, "optional_commands": ["ALLOC_DAQ", "GET_VERSION"]}, "derive"
     )
-    assign_measurement_addresses(variable_model["measurements"], variable_model["segments"])
-    variable_renderer = Renderer(_templates(), variable_model, {})
+    variable_renderer = Renderer(_templates(), variable_model, {"alpha": 0x1234, "beta": 0x5678})
     variable_path = tmp_path / "derive_variable.a2l"
     variable_renderer.render_a2l(variable_path)
     assert "/begin DAQ_EVENT VARIABLE" in variable_path.read_text(encoding="utf-8")
@@ -355,7 +348,6 @@ def test_recorder_config_uses_canonical_group_keys(tmp_path):
         }],
     }
     model = v2.normalize_v2(document, "rec")
-    assign_measurement_addresses(model["measurements"], model["segments"])
     symbol_addresses = {"alpha": 0x20000000}
 
     renderer = Renderer(_templates(), model, symbol_addresses)

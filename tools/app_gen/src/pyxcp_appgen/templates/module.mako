@@ -1,8 +1,3 @@
-<%
-    flash_segments = [s for s in segments if s["type"] == "FLASH"]
-    epk_segment = (flash_segments or segments)[0] if segments else None
-    epk_text = f"{name}_EPK"
-%>\
 ASAP2_VERSION ${a2l_meta['asap2_version'][0]} ${a2l_meta['asap2_version'][1]}
 /begin PROJECT ${name} ""
 /begin HEADER ""
@@ -129,9 +124,8 @@ ASAP2_VERSION ${a2l_meta['asap2_version'][0]} ${a2l_meta['asap2_version'][1]}
 /end GROUP
 
 % endfor
-% if epk_segment is not None:
+% if segments:
 /begin MOD_PAR ""
-    EPK "${epk_text}" ADDR_EPK 0x${format(epk_segment['base_address'], 'X')}
 % for index, mem in enumerate(segments):
     /begin MEMORY_SEGMENT ${mem['name']} "" DATA ${mem['type']} INTERN 0x${format(mem['base_address'], 'X')} ${mem['size']} -1 -1 -1 -1 -1
         /begin IF_DATA XCP

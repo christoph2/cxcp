@@ -16,7 +16,6 @@
 #include "protocol_examples_common.h"
 
 #include "xcp.h"
-#include "flsemu.h"
 
 Xcp_OptionsType Xcp_Options = {
 #if defined(CONFIG_EXAMPLE_IPV6)
@@ -59,8 +58,6 @@ void app_main(void) {
     }
 
     ESP_ERROR_CHECK(example_connect());
-    FlsEmu_Init(&FlsEmuConfig);
-    initialize_measurements();
     Xcp_Init();
 
 %for group in groups:

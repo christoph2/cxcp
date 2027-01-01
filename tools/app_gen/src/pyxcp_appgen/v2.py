@@ -683,7 +683,7 @@ def v1_to_canonical(v1: Dict[str, Any]) -> Dict[str, Any]:
             _convert_memory_segment(raw, index) for index, raw in enumerate(memory_segments)
         ])
     else:
-        segments = normalize_segments(None)
+        segments = []
 
     pe_symbols = validate_pe_symbols(pc_config.get("pe_symbols"))
 

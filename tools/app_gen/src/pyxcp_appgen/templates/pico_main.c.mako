@@ -9,15 +9,12 @@
 #include "hardware/timer.h"
 
 #include "xcp.h"
-#include "flsemu.h"
 
 <%include file="frag_daq_events.c.mako"/>
 
 <%include file="frag_mcusegments.c.mako"/>
 
 int main(void) {
-    FlsEmu_Init(&FlsEmuConfig);
-    initialize_measurements();
     Xcp_Init();
 
 %for group in groups:

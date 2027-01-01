@@ -223,43 +223,13 @@ def load_symbol_addresses_from_pe(pe_file: Path, symbol_list: list[str]) -> dict
             "PE symbol support requires objutils.pecoff.PeParser.",
         ) from exc
     try:
-        image_base = parser.image_base()
-        sections = parser.sections
-        result: dict[str, int] = {}
-        for symbol in parser.symbols:
-            name = symbol.get("name") if isinstance(symbol, dict) else getattr(
-                symbol,
-                "name",
-                None,
-            )
-            if name not in symbol_list:
-                continue
-            value = symbol.get("value") if isinstance(symbol, dict) else getattr(
-                symbol,
-                "value",
-                None,
-            )
-            section_number = (
-                symbol.get("section_number")
-                if isinstance(symbol, dict)
-                else getattr(symbol, "section_number", None)
-            )
-            if section_number and 0 < section_number <= len(sections):
-                section = sections[section_number - 1]
-                virtual_address = (
-                    section.get("virtual_address")
-                    if isinstance(section, dict)
-                    else getattr(section, "virtual_address", 0)
-                )
-                if isinstance(
-                        name,
-                        str,
-                ) and value is not None and virtual_address is not None:
-                    result[name] = int(value) + int(virtual_address)
-            else:
-                if isinstance(name, str) and value is not None:
-                    result[name] = int(value) - int(image_base)
-        return result
+        addresses = parser.symbol_addresses(symbol_list)
+        if addresses is None:
+            return {}
+        return {
+            name: value for name, value in addresses.items()
+            if isinstance(name, str) and isinstance(value, int)
+        }
     finally:
         close = getattr(parser, "close", None)
         if close:
