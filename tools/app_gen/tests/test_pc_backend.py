@@ -51,7 +51,7 @@ def _pc_model():
 
 def test_pc_target_renders_symbol_based_artifacts(tmp_path, monkeypatch):
     model_path = tmp_path / "model.json"
-    model_path.write_text(json.dumps(_pc_model()), encoding="utf-8")
+    model_path.write_text(json.dumps({**_pc_model(), "ethernet": {"port": 4567}}), encoding="utf-8")
 
     generator = AppGenerator(str(model_path))
     generator.generate(force=True)
@@ -88,6 +88,7 @@ def test_pc_target_renders_symbol_based_artifacts(tmp_path, monkeypatch):
     assert "Application_Run" in application
     assert "XcpDaq_TriggerEvent(0U)" in application
     assert "#define TP_ETHER" in config
+    assert "#define XCP_ON_ETHERNET_PORT    4567" in config
     assert "#define XCP_ENABLE_ADDRESS_MAPPER    XCP_ON" in config
     assert "ECU_ADDRESS 0x1234" in a2l
     assert address_map == {"engine.speed": 0x1234, "temperature": 0x5678}

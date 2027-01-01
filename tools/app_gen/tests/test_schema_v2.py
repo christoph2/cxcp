@@ -36,6 +36,29 @@ def test_v2_minimal_defaults():
 
 
 @pytest.mark.parametrize("legacy", [False, True])
+def test_ethernet_round_trips_through_migration(legacy):
+    ethernet = {
+        "port": 12345, "driver": "ethernet", "wifi_ssid": "test",
+        "wifi_password": 'quote"slash\\', "mac_address": "aa:bb:cc:dd:ee:ff",
+    }
+    document = {"ethernet": ethernet}
+    if legacy:
+        document["project"] = {"name": "legacy"}
+    model = v2.load_and_normalize(document)
+    assert model["ethernet"] == {**ethernet, "driver": "ETHERNET", "mac_address": "AA:BB:CC:DD:EE:FF"}
+    assert v2.migrate_document(v2.migrate_document(document))["ethernet"] == model["ethernet"]
+
+
+@pytest.mark.parametrize("ethernet", [
+    [], {"port": 0}, {"port": 65536}, {"port": True}, {"driver": "invalid"},
+    {"wifi_ssid": "bad\nname"}, {"wifi_password": None}, {"mac_address": "invalid"},
+])
+def test_invalid_ethernet_configuration_is_rejected(ethernet):
+    with pytest.raises((TypeError, ValueError), match="ethernet"):
+        v2.normalize_v2({"ethernet": ethernet})
+
+
+@pytest.mark.parametrize("legacy", [False, True])
 def test_protocol_survives_normalization_and_migration(legacy):
     protocol = {"version": 0x103, "max_cto": 8, "timeouts": {"t1": 123}}
     document = {"protocol": protocol}

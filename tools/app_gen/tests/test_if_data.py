@@ -153,7 +153,7 @@ def test_automatic_event_number_reserves_later_explicit_numbers():
     ("target", "framework", "output_file"),
     [
         ("pico", None, "main.c"),
-        ("esp32", "platformio", "main.cpp"),
+        ("esp32", "platformio", Path("src") / "main.cpp"),
         ("esp32", "esp_idf", Path("main") / "application.c"),
     ],
 )

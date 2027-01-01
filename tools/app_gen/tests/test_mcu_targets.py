@@ -20,7 +20,7 @@ from pyxcp_appgen.main import AppGenerator
 
 # tests/ -> app_gen/ -> tools/ -> repository root
 REPO_ROOT = Path(__file__).resolve().parents[3]
-HAS_CXCP_SOURCES = (REPO_ROOT / "tools" / "xcp.h").is_file()
+HAS_CXCP_SOURCES = (REPO_ROOT / "inc" / "xcp.h").is_file()
 
 requires_repo_assets = pytest.mark.skipif(
     not HAS_CXCP_SOURCES, reason="cXCP repository assets unavailable",
@@ -261,8 +261,11 @@ def test_generate_creates_complete_pico_project(tmp_path, monkeypatch):
     assert "pico_sdk_import.cmake" in cmake
     assert "tinyusb_device" in cmake
     assert "${CXCP_SRC_PATH}/src/hw/pico/hw.c" in cmake
+    assert cmake.index("${CXCP_SRC_PATH}/inc") < cmake.index("${CMAKE_CURRENT_SOURCE_DIR}")
+    assert not (out / "xcp.h").exists()
 
     main_c = (out / "main.c").read_text(encoding="utf-8")
+    assert "#include <xcp.h>" in main_c
     assert "XcpDaq_TriggerEvent(0U)" in main_c
     assert "Xcp_HookFunction_AddressMapper" in main_c
     assert "volatile uint32_t xcp_measurement_0" in main_c
@@ -277,6 +280,9 @@ def test_generate_creates_complete_pico_project(tmp_path, monkeypatch):
 @requires_repo_assets
 def test_generate_creates_esp32_platformio_projects(tmp_path, monkeypatch):
     monkeypatch.setenv("CXCP_SRC_PATH", str(REPO_ROOT))
+    old_header = tmp_path / "sxi" / "generated" / "sxi_prj" / "xcp.h"
+    old_header.parent.mkdir(parents=True)
+    old_header.write_text("old amalgam", encoding="utf-8")
     sxi = _model(
         tmp_path / "sxi",
         {"name": "sxi_prj", "target": "esp32"},
@@ -284,14 +290,15 @@ def test_generate_creates_esp32_platformio_projects(tmp_path, monkeypatch):
     )
     sxi.generate()
     ini = (sxi.output_path / "platformio.ini").read_text(encoding="utf-8")
-    assert "src_dir = ." in ini
+    assert "src_dir = src" in ini
     assert "board = esp32doit-devkit-v1" in ini
-    assert "extra_scripts = pre:xcp_usb.py" in ini
+    assert "pre:xcp_usb.py" in ini
+    assert "pre:xcp_sources.py" in ini
     assert (sxi.output_path / "xcp_usb.py").is_file()
-    assert (sxi.output_path / "xcp.h").is_file()
+    assert old_header.read_text(encoding="utf-8") == "old amalgam"
     # assert (sxi.output_path / "flsemu_common.c").is_file()
     # assert (sxi.output_path / "flsemu_xcp.c").is_file()
-    assert (sxi.output_path / "main.cpp").is_file()
+    assert (sxi.output_path / "src" / "main.cpp").is_file()
 
     bth = _model(
         tmp_path / "bth",
@@ -301,6 +308,56 @@ def test_generate_creates_esp32_platformio_projects(tmp_path, monkeypatch):
     bth.generate()
     ini_bth = (bth.output_path / "platformio.ini").read_text(encoding="utf-8")
     assert "xcp_usb.py" not in ini_bth
+    assert "pre:xcp_sources.py" in ini_bth
+    assert not (bth.output_path / "xcp.h").exists()
+    assert "#include <BluetoothSerial.h>" in (bth.output_path / "src" / "main.cpp").read_text()
+
+
+@pytest.mark.parametrize(
+    ("transport", "included", "excluded"),
+    [
+        ("SXI", "tl/sxi/xcp_tl.c", "tl/bt/ardbt.cpp"),
+        ("BTH", "tl/bt/ardbt.cpp", "tl/sxi/xcp_tl.c"),
+    ],
+)
+def test_platformio_builds_selected_repository_sources(
+    tmp_path, monkeypatch, transport, included, excluded,
+):
+    class Environment:
+        def PioPlatform(self):
+            return self
+
+        def get_package_dir(self, name):
+            assert name == "framework-arduinoespressif32"
+            return str(tmp_path / "framework")
+
+        def Prepend(self, **kwargs):
+            self.paths = kwargs["CPPPATH"]
+
+        def BuildSources(self, build_dir, source_dir, src_filter):
+            self.source_dir = source_dir
+            self.src_filter = src_filter
+
+    generator = _model(
+        tmp_path, {"name": "sources", "target": "esp32", "transport": transport},
+        prepare_files=False,
+    )
+    generator.renderer.render_esp32_platformio_project(generator.output_path)
+    script = (generator.output_path / "xcp_sources.py").read_text(encoding="utf-8")
+    env = Environment()
+    monkeypatch.setenv("CXCP_SRC_PATH", str(REPO_ROOT))
+    exec(script, {"Import": lambda name: None, "env": env})
+    assert env.paths[:2] == [str(REPO_ROOT / "inc"), "$PROJECT_DIR"]
+    assert env.source_dir == str(REPO_ROOT / "src")
+    assert f"+<{included}>" in env.src_filter
+    assert f"+<{excluded}>" not in env.src_filter
+    assert "+<xcp_state_machine.c>" in env.src_filter
+    monkeypatch.delenv("CXCP_SRC_PATH")
+    with pytest.raises(RuntimeError, match="CXCP_SRC_PATH must point"):
+        exec(script, {"Import": lambda name: None, "env": env})
+    monkeypatch.setenv("CXCP_SRC_PATH", str(tmp_path))
+    with pytest.raises(RuntimeError, match="does not contain inc/xcp.h"):
+        exec(script, {"Import": lambda name: None, "env": env})
 
 
 @pytest.mark.parametrize(
@@ -359,11 +416,76 @@ def test_generate_creates_esp32_idf_project(tmp_path, monkeypatch):
     component_cmake = (out / "main" / "CMakeLists.txt").read_text(encoding="utf-8")
     assert '"application.c"' in component_cmake
     assert "${CXCP_SRC_PATH}/src/tl/eth/esp32.c" in component_cmake
+    assert component_cmake.index("${CXCP_SRC_PATH}/inc") < component_cmake.index('".."')
 
     app_source = (out / "main" / "application.c").read_text(encoding="utf-8")
+    assert "#include <xcp.h>" in app_source
     assert "void app_main(void)" in app_source
     assert "example_connect()" in app_source
     assert "protocol_examples_common.h" in app_source
+
+
+@requires_repo_assets
+def test_idf_network_settings_override_only_relevant_sdkconfig_entries(tmp_path, monkeypatch, caplog):
+    monkeypatch.setenv("CXCP_SRC_PATH", str(REPO_ROOT))
+    document = {
+        "name": "network", "target": "esp32", "framework": "esp_idf",
+        "ethernet": {"port": 4567, "wifi_ssid": "network", "wifi_password": 'a"b\\c'},
+    }
+    generator = _model(tmp_path, document)
+    out = generator.output_path
+    header = (out / "xcp_config.h").read_text(encoding="utf-8")
+    assert "#define XCP_ON_ETHERNET_PORT    4567" in header
+    assert '#define XCP_ON_ETHERNET_WIFI_PASSWORD    "a\\"b\\\\c"' in header
+    sdk = out / "sdkconfig"
+    text = sdk.read_text(encoding="utf-8")
+    assert "CONFIG_EXAMPLE_CONNECT_WIFI=y" in text
+    assert "# CONFIG_EXAMPLE_CONNECT_ETHERNET is not set" in text
+    assert 'CONFIG_EXAMPLE_WIFI_SSID="network"' in text
+    assert 'CONFIG_EXAMPLE_WIFI_PASSWORD="a\\"b\\\\c"' in text
+    assert "a\"b" not in repr(generator.state.state)
+    sdk.write_text(text + "CONFIG_USER_SETTING=123\n", encoding="utf-8")
+
+    document["ethernet"] = {"port": 9876, "driver": "ETHERNET"}
+    generator.project_config_file.write_text(json.dumps(document), encoding="utf-8")
+    AppGenerator(str(generator.project_config_file), select_board=False)
+    header = (out / "xcp_config.h").read_text(encoding="utf-8")
+    text = sdk.read_text(encoding="utf-8")
+    assert "#define XCP_ON_ETHERNET_PORT    9876" in header
+    assert "#define XCP_ON_ETHERNET_DRIVER    XCP_ON_ETHERNET_DRIVER_ETHERNET" in header
+    assert "# CONFIG_EXAMPLE_CONNECT_WIFI is not set" in text
+    assert "CONFIG_EXAMPLE_CONNECT_ETHERNET=y" in text
+    assert "CONFIG_EXAMPLE_WIFI_SSID=" not in text
+    assert "CONFIG_EXAMPLE_WIFI_PASSWORD=" not in text
+    assert "CONFIG_USER_SETTING=123" in text
+    assert "Wi-Fi SSID and password are empty" not in caplog.text
+
+
+def test_wifi_warning_only_when_both_credentials_empty(tmp_path, caplog):
+    _model(tmp_path / "empty", {"target": "arduino", "transport": "ETH"}, prepare_files=False)._ensure_xcp_config()
+    assert "Wi-Fi SSID and password are empty" in caplog.text
+    caplog.clear()
+    _model(
+        tmp_path / "open", {"target": "arduino", "transport": "ETH", "ethernet": {"wifi_ssid": "open"}},
+        prepare_files=False,
+    )._ensure_xcp_config()
+    assert "Wi-Fi SSID and password are empty" not in caplog.text
+
+
+def test_changed_wifi_password_regenerates_header_without_saving_secret_in_state(tmp_path):
+    document = {
+        "target": "arduino", "transport": "ETH",
+        "ethernet": {"wifi_ssid": "test", "wifi_password": "first-value"},
+    }
+    generator = _model(tmp_path, document, prepare_files=False)
+    generator._ensure_xcp_config()
+    generator.state.save()
+    document["ethernet"]["wifi_password"] = "second-value"
+    generator.project_config_file.write_text(json.dumps(document), encoding="utf-8")
+    updated = AppGenerator(str(generator.project_config_file), select_board=False, prepare_files=False)
+    updated._ensure_xcp_config()
+    assert '"second-value"' in updated.xcp_config_file.read_text(encoding="utf-8")
+    assert "second-value" not in repr(updated.state.state)
 
 
 @pytest.mark.skipif(shutil.which("cmake") is None, reason="CMake is unavailable")
@@ -467,6 +589,23 @@ def test_idf_commands_use_utf8_without_modifying_parent_environment(
     assert kwargs["env"]["PYTHONUTF8"] == "1"
     assert kwargs["env"]["IDF_PATH"] == "idf-checkout"
     assert os.environ["PYTHONUTF8"] == "0"
+
+
+@pytest.mark.parametrize("action", ["build", "upload"])
+def test_wired_idf_commands_resolve_config_dependent_components(tmp_path, monkeypatch, action):
+    calls = []
+    monkeypatch.setattr(embedded, "find_program", lambda *names: "idf.py")
+    monkeypatch.setattr(embedded, "run_command", lambda command, *args, **kwargs: calls.append(command))
+    manager = Esp32IdfManager(tmp_path, wired=True)
+    if action == "build":
+        manager.build()
+    else:
+        manager.upload()
+    assert calls == [
+        ["idf.py", "reconfigure"],
+        ["idf.py", "reconfigure"],
+        ["idf.py", "build" if action == "build" else "flash"],
+    ]
 
 
 @requires_repo_assets

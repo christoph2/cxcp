@@ -29,6 +29,8 @@ def test_render_xcp_config_transport_groups_do_not_leak_between_calls(tmp_path):
     eth_content = eth_destination.read_text(encoding="utf-8")
     assert "#define XCP_ON_BTH_DEVICE_NAME" not in eth_content
     assert "#define XCP_ON_ETHERNET_PORT" in eth_content
+    assert "#define XCP_ON_ETHERNET_DRIVER    XCP_ON_ETHERNET_DRIVER_WIFI" in eth_content
+    assert "#define XCP_ON_ETHERNET_ARDUINO_DRIVER XCP_ON_ETHERNET_DRIVER" in eth_content
 
 
 def test_optional_commands_are_case_insensitive_and_override_defaults(tmp_path):
