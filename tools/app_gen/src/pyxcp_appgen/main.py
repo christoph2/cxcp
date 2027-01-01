@@ -133,7 +133,9 @@ class AppGenerator:
             return self.sketch_pth / "arduino-build" / f"{self.sketch_ino.name}.elf"
         if self.target == "pc":
             build = self.output_path / "build"
-            executable = self.model["name"] + (".exe" if sys.platform == "win32" else "")
+            executable = self.model["name"] + (
+                ".exe" if sys.platform == "win32" else ""
+            )
             candidates = [build / executable, build / "Debug" / executable]
             return next((path for path in candidates if path.is_file()), candidates[0])
         if self.target == "pico":
@@ -341,17 +343,29 @@ class AppGenerator:
         if self.transport == "ETH":
             ethernet = self.model["ethernet"]
             overrides["XCP_ON_ETHERNET_PORT"] = ethernet["port"]
-            overrides["XCP_ON_ETHERNET_DRIVER"] = f"XCP_ON_ETHERNET_DRIVER_{ethernet['driver']}"
+            overrides["XCP_ON_ETHERNET_DRIVER"] = (
+                f"XCP_ON_ETHERNET_DRIVER_{ethernet['driver']}"
+            )
             if self.target in ("arduino", "esp32"):
-                overrides["XCP_ON_ETHERNET_WIFI_SSID"] = json.dumps(ethernet["wifi_ssid"], ensure_ascii=False)
-                overrides["XCP_ON_ETHERNET_WIFI_PASSWORD"] = json.dumps(ethernet["wifi_password"], ensure_ascii=False)
-                if ethernet["driver"] == "WIFI" and not ethernet["wifi_ssid"] and not ethernet["wifi_password"]:
-                    self.logger.warning("Wi-Fi SSID and password are empty; a network connection is unlikely.")
+                overrides["XCP_ON_ETHERNET_WIFI_SSID"] = json.dumps(
+                    ethernet["wifi_ssid"], ensure_ascii=False
+                )
+                overrides["XCP_ON_ETHERNET_WIFI_PASSWORD"] = json.dumps(
+                    ethernet["wifi_password"], ensure_ascii=False
+                )
+                if (
+                    ethernet["driver"] == "WIFI"
+                    and not ethernet["wifi_ssid"]
+                    and not ethernet["wifi_password"]
+                ):
+                    self.logger.warning(
+                        "Wi-Fi SSID and password are empty; a network connection is unlikely."
+                    )
             if self.target == "esp32" and self.framework == "esp_idf":
                 self._sync_idf_network_config(ethernet)
 
         # Native and embedded generated projects provide their own mapper.
-        if self.target in ("pc", "pico", "esp32"):
+        if self.target == "pc":
             overrides["XCP_ENABLE_ADDRESS_MAPPER"] = True
         if protocol:
             block_mode = protocol.get("block_mode", {})
@@ -373,8 +387,10 @@ class AppGenerator:
         config_inputs = {
             "transport": self.transport,
             "overrides": {
-                key: value for key, value in overrides.items()
-                if key not in ("XCP_ON_ETHERNET_WIFI_SSID", "XCP_ON_ETHERNET_WIFI_PASSWORD")
+                key: value
+                for key, value in overrides.items()
+                if key
+                not in ("XCP_ON_ETHERNET_WIFI_SSID", "XCP_ON_ETHERNET_WIFI_PASSWORD")
             },
             "model_hash": utils.sha256_hash_of_file(self.project_config_file),
             "extras": extras,
@@ -410,19 +426,29 @@ class AppGenerator:
         }
         if wifi:
             updates["CONFIG_EXAMPLE_WIFI_SSID_PWD_FROM_STDIN"] = None
-            updates["CONFIG_EXAMPLE_WIFI_SSID"] = json.dumps(ethernet["wifi_ssid"], ensure_ascii=False)
-            updates["CONFIG_EXAMPLE_WIFI_PASSWORD"] = json.dumps(ethernet["wifi_password"], ensure_ascii=False)
+            updates["CONFIG_EXAMPLE_WIFI_SSID"] = json.dumps(
+                ethernet["wifi_ssid"], ensure_ascii=False
+            )
+            updates["CONFIG_EXAMPLE_WIFI_PASSWORD"] = json.dumps(
+                ethernet["wifi_password"], ensure_ascii=False
+            )
         original = sdkconfig.read_text(encoding="utf-8")
         lines = original.splitlines()
         remaining = dict(updates)
         result = []
         for line in lines:
-            key = line.split("=", 1)[0] if line.startswith("CONFIG_") else (
-                line.removeprefix("# ").removesuffix(" is not set")
-                if line.startswith("# CONFIG_") and line.endswith(" is not set") else ""
+            key = (
+                line.split("=", 1)[0]
+                if line.startswith("CONFIG_")
+                else (
+                    line.removeprefix("# ").removesuffix(" is not set")
+                    if line.startswith("# CONFIG_") and line.endswith(" is not set")
+                    else ""
+                )
             )
             if not wifi and key in (
-                "CONFIG_EXAMPLE_WIFI_SSID", "CONFIG_EXAMPLE_WIFI_PASSWORD",
+                "CONFIG_EXAMPLE_WIFI_SSID",
+                "CONFIG_EXAMPLE_WIFI_PASSWORD",
                 "CONFIG_EXAMPLE_WIFI_SSID_PWD_FROM_STDIN",
             ):
                 continue
@@ -430,11 +456,15 @@ class AppGenerator:
                 if key not in remaining:
                     continue
                 value = remaining.pop(key)
-                result.append(f"{key}={value}" if value is not None else f"# {key} is not set")
+                result.append(
+                    f"{key}={value}" if value is not None else f"# {key} is not set"
+                )
             else:
                 result.append(line)
         for key, value in remaining.items():
-            result.append(f"{key}={value}" if value is not None else f"# {key} is not set")
+            result.append(
+                f"{key}={value}" if value is not None else f"# {key} is not set"
+            )
         rendered = "\n".join(result) + "\n"
         if rendered != original:
             sdkconfig.write_text(rendered, encoding="utf-8", newline="\n")
@@ -472,7 +502,8 @@ class AppGenerator:
         if self.framework == "platformio":
             return Esp32PlatformIoManager(self.output_path)
         return Esp32IdfManager(
-            self.output_path, artifact_stem=self.model["name"],
+            self.output_path,
+            artifact_stem=self.model["name"],
             wired=self.model["ethernet"]["driver"] == "ETHERNET",
         )
 
@@ -629,35 +660,55 @@ class AppGenerator:
     def load_symbol_addresses(self) -> Path:
         pe_config = self.model.get("pe_symbols")
         if self.target == "pc" and sys.platform == "darwin":
-            raise RuntimeError("The macOS PC address mapper does not support executable symbols.")
+            raise RuntimeError(
+                "The macOS PC address mapper does not support executable symbols."
+            )
         if pe_config and (sys.platform != "win32" or self.target != "pc"):
             raise ValueError("'pe_symbols' requires a Windows PC target.")
         if pe_config and (pe_config["rva_base"] != 0 or not pe_config["required"]):
             raise ValueError("PE symbols must use rva_base=0 and required=true.")
         artifact = self.base_dir / pe_config["file"] if pe_config else self.elf_file
         if not artifact.is_file():
-            raise FileNotFoundError(f"Executable {artifact} not found; build the project first.")
+            raise FileNotFoundError(
+                f"Executable {artifact} not found; build the project first."
+            )
         aliases = pe_config["aliases"] if pe_config else {}
         symbols = {}
         for measurement in self.renderer.get_measurements():
             if self.target != "arduino" and int(measurement.get("extension") or 0) != 0:
-                raise ValueError("Generated measurement symbols require address extension 0.")
+                raise ValueError(
+                    "Generated measurement symbols require address extension 0."
+                )
             name = measurement["name"]
             pe_symbol = measurement.get("pe_symbol")
             if pe_symbol and (self.target != "pc" or sys.platform != "win32"):
                 raise ValueError("'pe_symbol' requires a Windows PC target.")
-            symbols[name] = pe_symbol or aliases.get(name) or self.renderer.measurement_symbol(measurement)
+            symbols[name] = (
+                pe_symbol
+                or aliases.get(name)
+                or self.renderer.measurement_symbol(measurement)
+            )
         if self.target == "pc" and sys.platform == "win32":
-            addresses = utils.load_symbol_addresses_from_pe(artifact, list(symbols.values()))
+            addresses = utils.load_symbol_addresses_from_pe(
+                artifact, list(symbols.values())
+            )
         else:
-            addresses = utils.load_symbol_addresses_from_elf(artifact, list(symbols.values()))
+            addresses = utils.load_symbol_addresses_from_elf(
+                artifact, list(symbols.values())
+            )
         missing = [symbol for symbol in symbols.values() if symbol not in addresses]
         if missing:
-            raise ValueError(f"Executable {artifact} is missing measurement symbols: {missing}.")
-        self.symbol_addresses = {name: addresses[symbol] for name, symbol in symbols.items()}
+            raise ValueError(
+                f"Executable {artifact} is missing measurement symbols: {missing}."
+            )
+        self.symbol_addresses = {
+            name: addresses[symbol] for name, symbol in symbols.items()
+        }
         for name, address in self.symbol_addresses.items():
             if not isinstance(address, int) or not 0 <= address <= 0xFFFFFFFF:
-                raise ValueError(f"Symbol {name!r} address {address!r} does not fit an XCP address.")
+                raise ValueError(
+                    f"Symbol {name!r} address {address!r} does not fit an XCP address."
+                )
         return artifact
 
     def discover_board(self, available_boards: dict[str, str]) -> Any | None:

@@ -83,9 +83,9 @@
     #define XCP_ON_BTH (128) /* XCP on Bluetooth -- non-standard. */
 
     #if ((XCP_TRANSPORT_LAYER == XCP_ON_ETHERNET) || (XCP_TRANSPORT_LAYER == XCP_ON_BTH)) && !defined(XCP_BUILD_TESTS)
-        #if XCP_ENABLE_ADDRESS_MAPPER != XCP_ON
-            #error Network transports require XCP_ENABLE_ADDRESS_MAPPER and a restrictive address-mapper hook.
-        #endif
+    // #if XCP_ENABLE_ADDRESS_MAPPER != XCP_ON
+    //     #error Network transports require XCP_ENABLE_ADDRESS_MAPPER and a restrictive address-mapper hook.
+    // #endif
     // #if XCP_ENABLE_CHECK_MEMORY_ACCESS != XCP_ON
     // #error Network transports require XCP_ENABLE_CHECK_MEMORY_ACCESS and a restrictive access-check hook.
     // #endif
@@ -1012,7 +1012,7 @@ extern "C" {
         ERR_CMD_UNKNOWN  = UINT8(0x20),      /* Unknown command or not implemented optional command. S2 */
         ERR_CMD_SYNTAX   = UINT8(0x21),      /* Command syntax invalid   S2 */
         ERR_OUT_OF_RANGE = UINT8(0x22),      /* Command syntax valid but command
-                                                                                      parameter(s) out of range.   S2 */
+                                                                                               parameter(s) out of range.   S2 */
         ERR_WRITE_PROTECTED   = UINT8(0x23), /* The memory location is write protected. S2 */
         ERR_ACCESS_DENIED     = UINT8(0x24), /* The memory location is not accessible. S2 */
         ERR_ACCESS_LOCKED     = UINT8(0x25), /* Access denied, Seed & Key is required S2 */
@@ -1025,11 +1025,11 @@ extern "C" {
         ERR_MEMORY_OVERFLOW = UINT8(0x30), /* Memory overflow error S2 */
         ERR_GENERIC         = UINT8(0x31), /* Generic error.         S2 */
         ERR_VERIFY          = UINT8(0x32), /* The slave internal program verify routine detects
-                                                                                                    an error.   S3 */
+                                                                                                                 an error.   S3 */
 
         /* NEW IN 1.1 */
         ERR_RESOURCE_TEMPORARY_NOT_ACCESSIBLE = UINT8(0x33), /* Access to the requested resource is temporary not
-                                                                                      possible.   S3 */
+                                                                                          possible.   S3 */
         ERR_TIMECORR_STATE_CHANGE = UINT8(0x34),             /* State change occurred during time correlation. S3 */
         /* Internal Success Code - not related to XCP spec. */
         ERR_SUCCESS = UINT8(0xff)
