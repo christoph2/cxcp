@@ -70,9 +70,9 @@ What `generate` produces per backend:
   `CXCP_SRC_PATH` at configure time. Flash by holding BOOTSEL while plugging
   in the board; `upload` copies `build/*.uf2` to the appearing `RPI-RP2`
   volume — no extra tools needed.
-- **esp32/platformio**: a flat PlatformIO project whose root doubles as
-  source directory (`src_dir = .`). It embeds the single-header cXCP
-  distribution (`xcp.h` + generated `xcp_config.h`). For SXI, the generated
+- **esp32/platformio**: a PlatformIO project with generated application code
+  under `src/`. It compiles cXCP sources from
+  `CXCP_SRC_PATH` using the generated `xcp_config.h`. For SXI, the generated
   pre-build script enables USB CDC on ESP32-S2/S3/C3 boards based on their
   PlatformIO MCU setting unless the board already configures CDC; the classic
   ESP32 uses UART.
@@ -106,6 +106,7 @@ Schema details and the migration rules are documented in
   "target": "pc",
   "transport": "ETH",
   "output_dir": "generated/engine_pc",
+  "ethernet": { "port": 5555 },
   "optional_commands": ["GET_VERSION", "GET_ID", "ALLOC_DAQ"],
   "protocol": {
     "block_mode": { "slave": true, "master": { "max_bs": 2, "min_st": 0 } },
@@ -140,6 +141,20 @@ Key facts:
     supports `ETH`). Defaults follow the selected framework.
 - `framework` applies to `target: "esp32"` only: `"platformio"` (Arduino
   framework through PlatformIO Core) or `"esp_idf"` (native ESP-IDF project).
+- `ethernet` configures `"port"` (1–65535, default 5555), `"driver"`
+  (`"WIFI"` by default, or `"ETHERNET"`), `"wifi_ssid"` and
+  `"wifi_password"` (both default to empty strings). The port is also used
+  by PC builds and can be overridden at runtime with `-p`. Wi-Fi settings
+  apply to Arduino and ESP32 Ethernet targets; a warning is emitted if both
+  credentials are empty. `"mac_address"` optionally stores six
+  colon-separated hexadecimal octets in the model, but is not yet applied.
+  ESP-IDF projects synchronize the selected interface and Wi-Fi credentials
+  into `sdkconfig` on generation; other `sdkconfig` options are preserved.
+  Ethernet hardware and PHY configuration remain the responsibility of
+  ESP-IDF's `menuconfig`. The JSON model and generated files contain Wi-Fi
+  credentials in plain text and should not be committed.
+  For wired ESP-IDF, use the generator's `build` or `upload` command so
+  Ethernet component dependencies are resolved after Kconfig is updated.
 - `board` names the concrete module: for `pico` it becomes `PICO_BOARD`
   (default `"pico"`); for `esp32` with PlatformIO it is the board id passed
   to `platformio.ini` (default `"esp32doit-devkit-v1"`; native-USB boards
@@ -238,7 +253,7 @@ V2. Dropped legacy-only fields (for example `typedefs`,
 
 ### Required cXCP header
 
-Set the environment variable `CXCP_SRC_PATH` to the root of the cXCP repository so `tools/xcp.h` can be copied into `sketch/` and tracked. The generator will copy it automatically when missing or changed. The same mechanism supplies every embedded target: `esp32` with PlatformIO embeds the single-header distribution, while `pico` copies TinyUSB descriptors from the repository example and `esp32` with ESP-IDF references cXCP sources through `${CXCP_SRC_PATH}` at build time (baseline `sdkconfig` included).
+Set the environment variable `CXCP_SRC_PATH` to the root of the cXCP repository. The Arduino target copies and tracks `tools/xcp.h` in `sketch/`; PC, Pico and both ESP32 backends compile the repository sources directly. Pico also copies TinyUSB descriptors, and ESP-IDF copies a baseline `sdkconfig`.
 
 ### cXCP configuration defaults
 

@@ -34,13 +34,15 @@
 
     #include <Arduino.h>
 
-    #ifdef ESP32
+    #if XCP_ON_ETHERNET_DRIVER == XCP_ON_ETHERNET_DRIVER_WIFI
         #include <WiFi.h>
         #include <WiFiUdp.h>
-    #else
+    #elif XCP_ON_ETHERNET_DRIVER == XCP_ON_ETHERNET_DRIVER_ETHERNET
         #include <Ethernet.h>
         #include <EthernetUdp.h>
         #include <SPI.h>
+    #else
+        #error "Unsupported Ethernet driver."
     #endif
 
 const unsigned long READ_TIMEOUT_MS = 2000;
@@ -76,7 +78,7 @@ class ArduinoNetworkIf {
     }
 };
 
-    #if XCP_ON_ETHERNET_ARDUINO_DRIVER == XCP_ON_ETHERNET_DRIVER_ETHERNET
+    #if XCP_ON_ETHERNET_DRIVER == XCP_ON_ETHERNET_DRIVER_ETHERNET
 class EthernetClientWrapper : public ClientWrapper {
    public:
 
@@ -266,9 +268,29 @@ class EthernetAdapter : public ArduinoNetworkIf {
     EthernetUDP              m_udp;
     EthernetUdpClientWrapper m_udpClientWrapper;  // preallocated UDP client wrapper
 };
-    #endif  // XCP_ON_ETHERNET_ARDUINO_DRIVER == XCP_ON_ETHERNET_DRIVER_ETHERNET
+    #endif  // XCP_ON_ETHERNET_DRIVER == XCP_ON_ETHERNET_DRIVER_ETHERNET
 
-    #if XCP_ON_ETHERNET_ARDUINO_DRIVER == XCP_ON_ETHERNET_DRIVER_WIFI
+    #if XCP_ON_ETHERNET_DRIVER == XCP_ON_ETHERNET_DRIVER_WIFI
+
+static void ConfigureWiFiAddress(void) {
+    #if (defined(XCP_ON_ETHERNET_IP_OCTETS) || defined(XCP_ON_ETHERNET_IP)) &&                                                   \
+        defined(XCP_ON_ETHERNET_WIFI_GATEWAY_OCTETS) && defined(XCP_ON_ETHERNET_WIFI_NETMASK_OCTETS)
+        #if defined(XCP_ON_ETHERNET_IP_OCTETS)
+    IPAddress ip(XCP_ON_ETHERNET_IP_OCTETS);
+        #else
+    IPAddress ip;
+    if (!ip.fromString(XCP_ON_ETHERNET_IP)) {
+        Serial.println("[WiFi] Invalid static IP address");
+        return;
+    }
+        #endif
+    if (!WiFi.config(ip, IPAddress(XCP_ON_ETHERNET_WIFI_GATEWAY_OCTETS), IPAddress(XCP_ON_ETHERNET_WIFI_NETMASK_OCTETS))) {
+        Serial.println("[WiFi] Failed to apply static IP config");
+    }
+    #elif defined(XCP_ON_ETHERNET_IP_OCTETS) || defined(XCP_ON_ETHERNET_IP)
+    Serial.println("[WiFi] Static IP requires gateway and netmask; using DHCP");
+    #endif
+}
 
 class WiFiUdpClientWrapper : public ClientWrapper {
    public:
@@ -364,21 +386,7 @@ class WiFiAdapter : public ArduinoNetworkIf {
         WiFi.setTxPower(XCP_ON_WIFI_TX_POWER);
         #endif
 
-        // Optional static IP configuration (do this BEFORE begin())
-        {
-        #if defined(XCP_ON_ETHERNET_IP_OCTETS)
-            IPAddress ip(XCP_ON_ETHERNET_IP_OCTETS);
-            if (!WiFi.config(ip)) {
-                Serial.println("[WiFi] Failed to apply static IP config");
-            }
-        #elif defined(XCP_ON_ETHERNET_IP)
-            IPAddress ip;
-            ip.fromString(XCP_ON_ETHERNET_IP);
-            if (!WiFi.config(ip)) {
-                Serial.println("[WiFi] Failed to apply static IP config");
-            }
-        #endif
-        }
+        ConfigureWiFiAddress();
 
         Serial.print("[WiFi] Connecting to SSID: ");
         Serial.println(m_ssid ? m_ssid : "<null>");
@@ -493,7 +501,7 @@ class WiFiAdapter : public ArduinoNetworkIf {
     bool                 m_udp_active           = false;
     unsigned long        m_reconnect_backoff_ms = 2000;  // start with 2s backoff
 };
-    #endif  // XCP_ON_ETHERNET_ARDUINO_DRIVER == XCP_ON_ETHERNET_DRIVER_WIFI
+    #endif  // XCP_ON_ETHERNET_DRIVER == XCP_ON_ETHERNET_DRIVER_WIFI
 
 static ArduinoNetworkIf* s_net       = nullptr;
 static ClientWrapper*    s_client    = nullptr;
@@ -550,7 +558,7 @@ class FrameParser {
     }
 };
 
-    #if XCP_ON_ETHERNET_ARDUINO_DRIVER == XCP_ON_ETHERNET_DRIVER_WIFI
+    #if XCP_ON_ETHERNET_DRIVER == XCP_ON_ETHERNET_DRIVER_WIFI
 /* TCP client wrapper and adapter for WiFi (ESP32) */
 class WiFiClientWrapper : public ClientWrapper {
    public:
@@ -613,21 +621,7 @@ class WiFiTcpAdapter : public ArduinoNetworkIf {
         }
         Serial.println("\nBlueparrot XCP (TCP) on WiFi");
 
-            // Optional static IP configuration
-        #if defined(XCP_ON_ETHERNET_IP_OCTETS)
-        IPAddress ip(XCP_ON_ETHERNET_IP_OCTETS);
-        if (!WiFi.config(ip)) {
-            Serial.println("[WiFi] Failed to apply static IP config");
-        }
-        #elif defined(XCP_ON_ETHERNET_IP)
-        {
-            IPAddress ip;
-            ip.fromString(XCP_ON_ETHERNET_IP);
-            if (!WiFi.config(ip)) {
-                Serial.println("[WiFi] Failed to apply static IP config (string)");
-            }
-        }
-        #endif
+        ConfigureWiFiAddress();
         WiFi.begin(m_ssid, m_pass);
         unsigned long start = millis();
         while (WiFi.status() != WL_CONNECTED && (millis() - start) < 15000UL) {
@@ -682,7 +676,7 @@ class WiFiTcpAdapter : public ArduinoNetworkIf {
     WiFiClient        m_client;
     WiFiClientWrapper m_wrapper;
 };
-    #endif  // XCP_ON_ETHERNET_ARDUINO_DRIVER == XCP_ON_ETHERNET_DRIVER_WIFI
+    #endif  // XCP_ON_ETHERNET_DRIVER == XCP_ON_ETHERNET_DRIVER_WIFI
 
 static bool ar_read_n(uint8_t* out, size_t n, unsigned long timeout_ms) {
     if (!s_client)
@@ -739,7 +733,7 @@ extern "C" {
         XcpTl_TimeoutInit((uint16_t)READ_TIMEOUT_MS, XcpTl_OnTimeout);
         s_timeout_triggered = false;
         /* Initialize backend network adapter and start listening. */
-    #if XCP_ON_ETHERNET_ARDUINO_DRIVER == XCP_ON_ETHERNET_DRIVER_WIFI
+    #if XCP_ON_ETHERNET_DRIVER == XCP_ON_ETHERNET_DRIVER_WIFI
         #if (XCP_ON_ETHERNET_PROTOCOL == XCP_ON_ETHERNET_USE_TCP)
         s_net = new WiFiTcpAdapter(XCP_ON_ETHERNET_WIFI_SSID, XCP_ON_ETHERNET_WIFI_PASSWORD, XCP_ON_ETHERNET_PORT);
         #else

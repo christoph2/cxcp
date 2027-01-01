@@ -770,8 +770,8 @@
   },
   {
     "type": "enum",
-    "name": "XCP_ON_ETHERNET_ARDUINO_DRIVER",
-    "default": "XCP_ON_ETHERNET_DRIVER_ETHERNET",
+    "name": "XCP_ON_ETHERNET_DRIVER",
+    "default": "XCP_ON_ETHERNET_DRIVER_WIFI",
     "group": "tl_eth",
     "enum": [
       "XCP_ON_ETHERNET_DRIVER_ETHERNET",

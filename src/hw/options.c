@@ -49,7 +49,11 @@ void parse_options(int argc, char **argv, Xcp_OptionsType *options) {
     #if XCP_TRANSPORT_LAYER == XCP_ON_ETHERNET
     options->ipv6 = XCP_FALSE;
     options->tcp  = XCP_TRUE;
+    #if defined(XCP_ON_ETHERNET_PORT)
+    options->port = XCP_ON_ETHERNET_PORT;
+    #else
     options->port = XCP_ETH_DEFAULT_PORT;
+    #endif
 
     if (argc >= 2) {
         for (idx = 1; idx < argc; ++idx) {
@@ -72,7 +76,7 @@ void parse_options(int argc, char **argv, Xcp_OptionsType *options) {
                     break;
                 case 'p':
                     if (idx + 1 < argc) {
-                        options->port = atoi(argv[++idx]);
+                        options->port = (uint16_t)atoi(argv[++idx]);
                     }
                     break;
                 case 'h':
@@ -98,7 +102,11 @@ void usage(void) {
     printf("-u\t  UDP\t\t  default: FALSE\n");
     printf("-4\t  IPv4\t\t  default: TRUE\n");
     printf("-6\t  IPv6\t\t  default: FALSE\n");
-    printf("-p <port> port to listen  default: 5555\n");
+    #if defined(XCP_ON_ETHERNET_PORT)
+    printf("-p <port> port to listen  default: %u\n", (unsigned)XCP_ON_ETHERNET_PORT);
+    #else
+    printf("-p <port> port to listen  default: %u\n", (unsigned)XCP_ETH_DEFAULT_PORT);
+    #endif
     #elif XCP_TRANSPORT_LAYER == XCP_ON_CAN
     printf("-h\tthis message.\n");
     printf("-f\t\tuse CAN-FD\t\tdefault: FALSE\n");
@@ -117,7 +125,11 @@ void parse_options(int argc, char **argv, Xcp_OptionsType *options) {
 
     options->tcp  = XCP_TRUE;
     options->ipv6 = XCP_FALSE;
+    #if defined(XCP_ON_ETHERNET_PORT)
+    options->port = XCP_ON_ETHERNET_PORT;
+    #else
     options->port = XCP_ETH_DEFAULT_PORT;
+    #endif
     #elif XCP_TRANSPORT_LAYER == XCP_ON_CAN
     int if_assigned = 0;
     options->fd     = XCP_FALSE;
@@ -163,7 +175,7 @@ void parse_options(int argc, char **argv, Xcp_OptionsType *options) {
                 options->ipv6 = XCP_TRUE;
                 break;
             case 'p':
-                options->port = atoi(optarg);
+                options->port = (uint16_t)atoi(optarg);
                 break;
     #elif XCP_TRANSPORT_LAYER == XCP_ON_CAN
             case 'f':

@@ -129,6 +129,16 @@
     #define XCP_ON_ETHERNET_DRIVER_ETHERNET (1)
     #define XCP_ON_ETHERNET_DRIVER_WIFI     (2)
 
+    #if defined(XCP_ON_ETHERNET_ARDUINO_DRIVER) && defined(XCP_ON_ETHERNET_DRIVER)
+        #if XCP_ON_ETHERNET_ARDUINO_DRIVER != XCP_ON_ETHERNET_DRIVER
+            #error "Conflicting Ethernet driver configuration."
+        #endif
+    #elif defined(XCP_ON_ETHERNET_ARDUINO_DRIVER)
+        #define XCP_ON_ETHERNET_DRIVER XCP_ON_ETHERNET_ARDUINO_DRIVER
+    #elif !defined(XCP_ON_ETHERNET_DRIVER)
+        #define XCP_ON_ETHERNET_DRIVER XCP_ON_ETHERNET_DRIVER_WIFI
+    #endif
+
     #define XCP_ON_ETHERNET_USE_UDP (0)
     #define XCP_ON_ETHERNET_USE_TCP (1)
 

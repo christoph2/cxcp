@@ -82,6 +82,29 @@ target_compile_definitions(cxcp PRIVATE XCP_BUILD_TYPE=XCP_DEBUG_BUILD XCP_BUILD
 configure_test_target(cxcp)
 
 if (BUILD_TESTING)
+    foreach(variant IN ITEMS default legacy modern)
+        add_executable(test_ethernet_config_${variant}
+            test_ethernet_config.c ../src/hw/options.c)
+        target_include_directories(test_ethernet_config_${variant} PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../inc)
+        target_compile_definitions(test_ethernet_config_${variant} PRIVATE
+            XCP_BUILD_TESTS=1 XCP_ON_ETHERNET_PORT=23456)
+        if (variant STREQUAL "legacy")
+            target_compile_definitions(test_ethernet_config_${variant} PRIVATE
+                XCP_ON_ETHERNET_ARDUINO_DRIVER=XCP_ON_ETHERNET_DRIVER_ETHERNET
+                EXPECT_ETHERNET_DRIVER=XCP_ON_ETHERNET_DRIVER_ETHERNET)
+        elseif (variant STREQUAL "modern")
+            target_compile_definitions(test_ethernet_config_${variant} PRIVATE
+                XCP_ON_ETHERNET_DRIVER=XCP_ON_ETHERNET_DRIVER_ETHERNET
+                EXPECT_ETHERNET_DRIVER=XCP_ON_ETHERNET_DRIVER_ETHERNET)
+        else ()
+            target_compile_definitions(test_ethernet_config_${variant} PRIVATE
+                EXPECT_ETHERNET_DRIVER=XCP_ON_ETHERNET_DRIVER_WIFI)
+        endif ()
+        configure_test_target(test_ethernet_config_${variant})
+        add_test(NAME ethernet_config_${variant} COMMAND test_ethernet_config_${variant})
+    endforeach()
+
     foreach(variant IN ITEMS default configured)
         add_executable(test_sxi_escape_${variant} test_sxi_escape_config.c)
         target_include_directories(test_sxi_escape_${variant} PRIVATE

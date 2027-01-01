@@ -138,9 +138,18 @@ Ethernet
 
 ``XCP_ON_ETHERNET_PORT`` selects the listening port. The protocol is selected
 with ``XCP_ON_ETHERNET_PROTOCOL`` as UDP or TCP; UDP is the default in
-``xcp.h``. The Arduino adapter additionally uses its networking driver,
-addressing, and Wi-Fi configuration macros. Ethernet discovery is controlled
+``xcp.h``. PC command-line ``-p`` overrides the configured port.
+The Arduino adapter selects ``XCP_ON_ETHERNET_DRIVER_WIFI`` or
+``XCP_ON_ETHERNET_DRIVER_ETHERNET`` with ``XCP_ON_ETHERNET_DRIVER``;
+the default is Wi-Fi. The older ``XCP_ON_ETHERNET_ARDUINO_DRIVER`` name
+remains supported. Wi-Fi uses ``XCP_ON_ETHERNET_WIFI_SSID`` and
+``XCP_ON_ETHERNET_WIFI_PASSWORD``. Ethernet discovery is controlled
 by ``XCP_ENABLE_ETH_DISCOVERY`` and the related discovery MAC/status macros.
+For a static Wi-Fi address, also define
+``XCP_ON_ETHERNET_WIFI_GATEWAY_OCTETS`` and
+``XCP_ON_ETHERNET_WIFI_NETMASK_OCTETS`` alongside
+``XCP_ON_ETHERNET_IP_OCTETS`` (or ``XCP_ON_ETHERNET_IP``). Otherwise the
+Arduino Wi-Fi adapter uses DHCP and reports the incomplete static settings.
 
 SXI and Bluetooth
 ^^^^^^^^^^^^^^^^^
