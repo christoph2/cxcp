@@ -6,7 +6,10 @@
 #include <stdint.h>
 
 #include "Arduino.h"
-#include "xcp.h"
+% if model["transport"] == "BTH":
+#include <BluetoothSerial.h>
+% endif
+#include <xcp.h>
 
 <%include file="frag_daq_events.c.mako"/>
 

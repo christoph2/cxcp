@@ -15,7 +15,7 @@
 #include "nvs_flash.h"
 #include "protocol_examples_common.h"
 
-#include "xcp.h"
+#include <xcp.h>
 
 Xcp_OptionsType Xcp_Options = {
 #if defined(CONFIG_EXAMPLE_IPV6)

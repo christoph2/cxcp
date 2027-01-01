@@ -8,7 +8,7 @@
 #include "pico/stdlib.h"
 #include "hardware/timer.h"
 
-#include "xcp.h"
+#include <xcp.h>
 
 <%include file="frag_daq_events.c.mako"/>
 

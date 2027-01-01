@@ -49,7 +49,7 @@ endif()
 
 add_executable(${name} main.cpp application.cpp ${cmake}{CXCP_SOURCES})
 target_include_directories(${name} PRIVATE
-    "${cmake}{CMAKE_CURRENT_SOURCE_DIR}" "${cmake}{CXCP_SRC_PATH}/inc")
+    "${cmake}{CXCP_SRC_PATH}/inc" "${cmake}{CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(${name} PRIVATE c_std_11 cxx_std_17)
 target_compile_definitions(${name} PRIVATE XCP_DISABLE_FLSEMU_UI)
 target_link_libraries(${name} PRIVATE ${cmake}{CXCP_PLATFORM_LIBS})

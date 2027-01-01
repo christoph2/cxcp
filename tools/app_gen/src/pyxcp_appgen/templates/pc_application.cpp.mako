@@ -3,7 +3,7 @@
 #include <thread>
 
 extern "C" {
-#include "xcp.h"
+#include <xcp.h>
 #include "xcp_hw.h"
 #include "xcp_threads.h"
 }

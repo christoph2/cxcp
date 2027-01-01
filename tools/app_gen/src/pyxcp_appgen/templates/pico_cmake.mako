@@ -43,8 +43,8 @@ set(SOURCES
 add_executable(${name} ${cmake}{SOURCES} tusb_config.h)
 
 target_include_directories(${name} PRIVATE
-    "${cmake}{CMAKE_CURRENT_SOURCE_DIR}"
     "${cmake}{CXCP_SRC_PATH}/inc"
+    "${cmake}{CMAKE_CURRENT_SOURCE_DIR}"
     "${cmake}{PICO_SDK_PATH}/lib/tinyusb/src/portable/raspberrypi/rp2040"
     "${cmake}{PICO_SDK_PATH}/lib/tinyusb/src/portable/raspberrypi/rp2040/dcd_rp2040"
     "${cmake}{PICO_SDK_PATH}/lib/tinyusb/hw"

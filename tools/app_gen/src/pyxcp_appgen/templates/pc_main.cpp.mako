@@ -1,5 +1,5 @@
 extern "C" {
-#include "xcp.h"
+#include <xcp.h>
 #include "xcp_threads.h"
 }
 

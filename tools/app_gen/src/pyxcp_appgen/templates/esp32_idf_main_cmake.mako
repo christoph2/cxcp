@@ -16,7 +16,7 @@ idf_component_register(
     "${cmake}{CXCP_SRC_PATH}/src/tl/eth/esp32.c"
 
     INCLUDE_DIRS
+    "${cmake}{CXCP_SRC_PATH}/inc"
     "."
     ".."
-    "${cmake}{CXCP_SRC_PATH}/inc"
 )
