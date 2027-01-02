@@ -16,6 +16,7 @@
 <%include file="frag_mcusegments.c.mako"/>
 
 void setup() {
+    XcpApp_RetainMeasurements();
     Xcp_Init();
 }
 

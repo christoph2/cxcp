@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from pyxcp_appgen import v2
+from pyxcp_appgen import utils, v2
 from pyxcp_appgen import embedded
 from pyxcp_appgen.embedded import (
     Esp32IdfManager,
@@ -454,6 +454,72 @@ def test_generate_creates_esp32_idf_project(tmp_path, monkeypatch):
     assert "void app_main(void)" in app_source
     assert "example_connect()" in app_source
     assert "protocol_examples_common.h" in app_source
+
+
+@pytest.mark.parametrize(
+    ("target", "framework", "source", "entry", "compiler"),
+    [
+        ("pico", None, "main.c", "int main(void)", "gcc"),
+        ("esp32", "platformio", "src/main.cpp", "void setup()", "g++"),
+        ("esp32", "esp_idf", "main/application.c", "void app_main(void)", "gcc"),
+    ],
+)
+def test_mcu_measurements_survive_linker_gc(
+    tmp_path, target, framework, source, entry, compiler,
+):
+    tool = shutil.which(f"xtensa-esp32s3-elf-{compiler}")
+    if tool is None and os.name != "nt":
+        tool = shutil.which(compiler)
+    if tool is None:
+        pytest.skip("GNU ELF compiler unavailable")
+
+    document = {
+        "name": "retention",
+        "target": target,
+        "measurements": [
+            {"name": "voltage1", "type": "float"},
+            {"name": "voltage2", "type": "uint32"},
+        ],
+    }
+    if framework:
+        document["framework"] = framework
+    generator = _model(tmp_path, document, prepare_files=False)
+    if target == "pico":
+        generator.renderer.render_pico_project(generator.output_path)
+    elif framework == "platformio":
+        generator.renderer.render_esp32_platformio_project(generator.output_path)
+    else:
+        generator.renderer.render_esp32_idf_project(generator.output_path)
+
+    text = (generator.output_path / source).read_text(encoding="utf-8")
+    assert "XcpApp_RetainMeasurements();" in text.split(entry, 1)[1]
+    fragment = text[text.index('#ifdef __cplusplus'):text.index(entry)]
+    harness = tmp_path / ("retention.cpp" if compiler == "g++" else "retention.c")
+    harness.write_text(
+        "#include <stdint.h>\n"
+        "typedef struct { uintptr_t address; unsigned ext; } Xcp_MtaType;\n"
+        "typedef enum { XCP_MEMORY_NOT_MAPPED, XCP_MEMORY_MAPPED } "
+        "Xcp_MemoryMappingResultType;\n"
+        + fragment
+        + "\nint main(void) { XcpApp_RetainMeasurements(); return 0; }\n",
+        encoding="utf-8",
+    )
+    elf = tmp_path / "retention.elf"
+    subprocess.run(
+        [
+            tool, "-Os", "-flto", "-ffunction-sections", "-fdata-sections",
+            "-nostdlib", "-Wl,--gc-sections", "-Wl,-e,main",
+            str(harness), "-o", str(elf),
+        ],
+        check=True, capture_output=True, text=True,
+    )
+    symbols = [
+        generator.renderer.measurement_symbol(measurement)
+        for measurement in generator.model["measurements"]
+    ]
+    addresses = utils.load_symbol_addresses_from_elf(elf, symbols)
+    assert set(addresses) == set(symbols)
+    assert all(address > 0 for address in addresses.values())
 
 
 @requires_repo_assets

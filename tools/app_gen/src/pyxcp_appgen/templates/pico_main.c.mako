@@ -15,6 +15,7 @@
 <%include file="frag_mcusegments.c.mako"/>
 
 int main(void) {
+    XcpApp_RetainMeasurements();
     Xcp_Init();
 
 %for group in groups:

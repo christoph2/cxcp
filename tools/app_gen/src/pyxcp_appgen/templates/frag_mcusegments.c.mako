@@ -13,6 +13,13 @@ extern "C" {
 volatile ${c_type(measurement)} ${measurement_symbol(measurement)} = ${get_initializer(measurement)};
 % endfor
 
+static void XcpApp_RetainMeasurements(void) {
+    /* Volatile reads keep measurements in the ELF even when the mapper is disabled. */
+% for measurement in measurements:
+    (void)${measurement_symbol(measurement)};
+% endfor
+}
+
 Xcp_MemoryMappingResultType Xcp_HookFunction_AddressMapper(Xcp_MtaType *destination,
                                                          Xcp_MtaType const *source) {
     if (source->ext != 0U) {

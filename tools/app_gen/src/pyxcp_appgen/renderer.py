@@ -29,8 +29,9 @@ class Renderer:
         )
         self.model = model
         self.symbol_addresses = symbol_addresses
-        self.config_defaults = {entry["name"]: entry.get("default") for entry in
-            load_spec()}
+        self.config_defaults = {
+            entry["name"]: entry.get("default") for entry in load_spec()
+        }
         # DAQ lists can be reallocated at runtime only when ALLOC_DAQ is enabled;
         # A2L DAQ_EVENT annotations are derived from this (proposal rule D2).
         self._variable_daq = "ALLOC_DAQ" in model.get("optional_commands", [])
@@ -55,10 +56,13 @@ class Renderer:
                 "segments": self.model["segments"],
                 "endianness": self.model.get(
                     "endianness",
-                ) or utils.MOD_COMMON_DEFAULT_BYTE_ORDER,
+                )
+                or utils.MOD_COMMON_DEFAULT_BYTE_ORDER,
                 "config_defaults": self.config_defaults,
-                "daq_enabled": self.config_defaults["XCP_ENABLE_DAQ_COMMANDS"] or bool(
-                    set(utils.effective_optional_commands(self.model)) & set(
+                "daq_enabled": self.config_defaults["XCP_ENABLE_DAQ_COMMANDS"]
+                or bool(
+                    set(utils.effective_optional_commands(self.model))
+                    & set(
                         OPTIONAL_COMMANDS_BY_GROUP["cmd_daq"],
                     ),
                 ),
@@ -80,8 +84,9 @@ class Renderer:
                 "mod_common_alignments": utils.MOD_COMMON_ALIGNMENTS,
                 "variable_daq": self._variable_daq,
                 "symbol_addresses": self.symbol_addresses,
-                "measurements_map": {m["name"]: m for m in
-                    self.model.get("measurements", [])},
+                "measurements_map": {
+                    m["name"]: m for m in self.model.get("measurements", [])
+                },
                 "c_type": self.c_type,
                 "get_initializer": self.get_initializer,
                 "c_to_asam_type": self.c_to_asam_type,
@@ -127,7 +132,8 @@ class Renderer:
             transport=self.model.get("transport"),
         )
         self._render_to_file(
-            "esp32_pio_sources.py.mako", output_dir / "xcp_sources.py",
+            "esp32_pio_sources.py.mako",
+            output_dir / "xcp_sources.py",
             transport=self.model.get("transport"),
         )
         if self.model.get("transport") == "SXI":
@@ -172,9 +178,7 @@ class Renderer:
         return self.model.get("measurements", [])
 
     def measurement_symbol(self, measurement: Dict[str, Any]) -> str:
-        if self.model["target"] == "arduino":
-            return measurement["name"]
-        return f"xcp_measurement_{self.model['measurements'].index(measurement)}"
+        return measurement["name"]
 
     @staticmethod
     def c_type(measurement: Dict[str, Any]) -> str:
