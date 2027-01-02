@@ -186,6 +186,16 @@ def _normalize_board(target: str, framework: str | None, raw: Any) -> str | None
     return raw.strip()
 
 
+def _normalize_idf_target(target: str, framework: str | None, raw: Any) -> str | None:
+    if raw is None:
+        return None
+    if target != "esp32" or framework != "esp_idf":
+        raise ValueError("'idf_target' requires target 'esp32' and framework 'esp_idf'.")
+    if not isinstance(raw, str) or not re.fullmatch(r"[a-z0-9]+", raw.strip().lower()):
+        raise ValueError("'idf_target' must be a non-empty ESP-IDF target name.")
+    return raw.strip().lower()
+
+
 def _normalize_output_dir(value: Any) -> str | None:
     if value is None:
         return None
@@ -476,6 +486,7 @@ def normalize_v2(data: Dict[str, Any], project_name: str = "xcp_app") -> Dict[st
         "transport": transport,
         "framework": framework,
         "board": board,
+        "idf_target": _normalize_idf_target(target, framework, data.get("idf_target")),
         "output_dir": _normalize_output_dir(data.get("output_dir")),
         "optional_commands": _resolve_optional_commands(data),
         "protocol": utils.normalize_protocol(data.get("protocol")),
@@ -735,6 +746,7 @@ def v1_to_canonical(v1: Dict[str, Any]) -> Dict[str, Any]:
         "transport": transport,
         "framework": framework,
         "board": board,
+        "idf_target": _normalize_idf_target(target, framework, v1.get("idf_target")),
         "output_dir": _normalize_output_dir(v1.get("output_dir")),
         "optional_commands": list(v1.get("optional_commands") or []),
         "protocol": utils.normalize_protocol(v1.get("protocol")),
@@ -762,7 +774,7 @@ def canonical_for_export(model: Dict[str, Any]) -> Dict[str, Any]:
     """Projection of the canonical model suitable for user-editable JSON files."""
     exported = copy.deepcopy(model)
     exported.pop("endianness", None)  # recomputed from the built ELF/PE on every run
-    for optional_key in ("pe_symbols", "output_dir", "framework", "board"):
+    for optional_key in ("pe_symbols", "output_dir", "framework", "board", "idf_target"):
         if exported.get(optional_key) is None:
             exported.pop(optional_key, None)  # absent == default
     for segment in exported.get("segments", []):

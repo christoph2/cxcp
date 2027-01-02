@@ -507,6 +507,36 @@ class AppGenerator:
             wired=self.model["ethernet"]["driver"] == "ETHERNET",
         )
 
+    def _prepare_idf_target(self, manager: Esp32IdfManager) -> None:
+        target = self.model.get("idf_target")
+        previous = self.state.state.get("idf_target")
+        if target is None:
+            self.logger.warning(
+                "No idf_target configured; ESP-IDF may select a default target "
+                "that is incompatible with the actual hardware."
+            )
+            if previous is not None:
+                self.state.state.pop("idf_target")
+                self.state.save()
+            return
+
+        sdkconfig = self.output_path / "sdkconfig"
+        configured = False
+        if sdkconfig.is_file():
+            configured = f'CONFIG_IDF_TARGET="{target}"' in sdkconfig.read_text(
+                encoding="utf-8"
+            ).splitlines()
+        if previous == target and configured:
+            return
+
+        # set-target can invalidate the existing configuration even if it fails.
+        self.state.state.pop("idf_target", None)
+        self.state.save()
+        manager.set_target(target)
+        self._sync_idf_network_config(self.model["ethernet"])
+        self.state.state["idf_target"] = target
+        self.state.save()
+
     def build(self, force: bool = False) -> None:
         """Compiles the project to an ELF file."""
         if self.target == "pc":
@@ -519,6 +549,8 @@ class AppGenerator:
             # so freshness lives with the toolchain rather than hash gating here.
             self.generate(force=force)
             manager = self._embedded_manager()
+            if isinstance(manager, Esp32IdfManager):
+                self._prepare_idf_target(manager)
             if isinstance(manager, PicoManager):
                 manager.build(self.model.get("board"))
             else:
@@ -627,6 +659,8 @@ class AppGenerator:
             )
         if self.target in ("pico", "esp32"):
             manager = self._embedded_manager()
+            if isinstance(manager, Esp32IdfManager):
+                self._prepare_idf_target(manager)
             if isinstance(manager, (Esp32IdfManager, Esp32PlatformIoManager)):
                 manager.upload(self.cli_port)
             else:  # PicoManager flashes by copying the UF2 in BOOTSEL mode

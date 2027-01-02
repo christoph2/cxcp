@@ -251,7 +251,7 @@ class Esp32IdfManager:
     def set_target(self, target: str) -> None:
         run_command(
             self._idf_command(
-                ["set-target", "--project-dir", str(self.project_path), target]
+                ["--project-dir", str(self.project_path), "set-target", target]
             ),
             self.project_path,
             hint="Use an ESP-IDF exported shell.",

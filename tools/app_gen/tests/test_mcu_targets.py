@@ -96,6 +96,37 @@ def test_esp32_esp_idf_implies_ethernet():
         )
 
 
+@pytest.mark.parametrize("legacy", [False, True])
+def test_idf_target_normalization_and_migration(legacy):
+    document = {
+        "target": "esp32", "framework": "esp_idf", "idf_target": " ESP32S3 ",
+    }
+    if legacy:
+        document["project"] = {"name": "legacy", "module": {}}
+    model = v2.load_and_normalize(document)
+    assert model["idf_target"] == "esp32s3"
+    migrated = v2.migrate_document(document)
+    assert migrated["idf_target"] == "esp32s3"
+    assert v2.migrate_document(migrated) == migrated
+
+
+@pytest.mark.parametrize("value", ["", " ", "esp32-s3", 42, True])
+def test_invalid_idf_target_rejected(value):
+    with pytest.raises(ValueError, match="idf_target"):
+        v2.load_and_normalize(
+            {"target": "esp32", "framework": "esp_idf", "idf_target": value}
+        )
+
+
+@pytest.mark.parametrize("document", [
+    {"target": "pc"},
+    {"target": "esp32", "framework": "platformio"},
+])
+def test_idf_target_rejected_for_other_backends(document):
+    with pytest.raises(ValueError, match="idf_target"):
+        v2.load_and_normalize({**document, "idf_target": "esp32"})
+
+
 def test_esp32_platformio_transport_guidance():
     with pytest.raises(ValueError, match="ESP-IDF backend"):
         v2.load_and_normalize(
@@ -606,6 +637,112 @@ def test_wired_idf_commands_resolve_config_dependent_components(tmp_path, monkey
         ["idf.py", "reconfigure"],
         ["idf.py", "build" if action == "build" else "flash"],
     ]
+
+
+@requires_repo_assets
+def test_idf_target_is_persisted_and_reapplied_before_build_and_upload(tmp_path, monkeypatch):
+    monkeypatch.setenv("CXCP_SRC_PATH", str(REPO_ROOT))
+    monkeypatch.setattr(embedded, "find_program", lambda *names: "idf.py")
+    calls = []
+
+    def fake_run(command, cwd, **kwargs):
+        calls.append(command)
+        if "set-target" in command:
+            (cwd / "sdkconfig").write_text(
+                f'CONFIG_IDF_TARGET="{command[-1]}"\n', encoding="utf-8"
+            )
+        elif command[-1] in ("build", "flash", "reconfigure"):
+            sdkconfig = (cwd / "sdkconfig").read_text(encoding="utf-8")
+            assert "CONFIG_EXAMPLE_CONNECT_ETHERNET=y" in sdkconfig
+
+    monkeypatch.setattr(embedded, "run_command", fake_run)
+    document = {
+        "name": "chip", "target": "esp32", "framework": "esp_idf",
+        "idf_target": "ESP32S3", "ethernet": {"driver": "ETHERNET"},
+    }
+    generator = _model(tmp_path, document)
+    generator.build()
+    assert calls[:2] == [
+        ["idf.py", "--project-dir", str(generator.output_path), "set-target", "esp32s3"],
+        ["idf.py", "reconfigure"],
+    ]
+    assert json.loads(generator.state.state_file.read_text())["idf_target"] == "esp32s3"
+    generator.upload()
+    assert sum("set-target" in command for command in calls) == 1
+
+    document["idf_target"] = "esp32c3"
+    generator.project_config_file.write_text(json.dumps(document), encoding="utf-8")
+    # Simulate another CLI invocation without allowing an older object's destructor
+    # to overwrite the new state.
+    generator.state.save()
+    del generator
+    generator = AppGenerator(str(tmp_path / "model.json"), select_board=False)
+    generator.upload()
+    assert [command[-1] for command in calls if "set-target" in command] == [
+        "esp32s3", "esp32c3",
+    ]
+    sdkconfig = generator.output_path / "sdkconfig"
+    sdkconfig.write_text('CONFIG_IDF_TARGET="esp32"\n', encoding="utf-8")
+    generator.build()
+    assert [command[-1] for command in calls if "set-target" in command] == [
+        "esp32s3", "esp32c3", "esp32c3",
+    ]
+
+
+@requires_repo_assets
+@pytest.mark.parametrize("action", ["build", "upload"])
+def test_idf_missing_target_warns_and_invalidates_previous_selection(tmp_path, monkeypatch, caplog, action):
+    monkeypatch.setenv("CXCP_SRC_PATH", str(REPO_ROOT))
+    calls = []
+    monkeypatch.setattr(embedded, "find_program", lambda *names: "idf.py")
+    monkeypatch.setattr(embedded, "run_command", lambda command, *args, **kwargs: calls.append(command))
+    generator = _model(tmp_path, {"target": "esp32", "framework": "esp_idf"})
+    generator.state.state["idf_target"] = "esp32s3"
+    getattr(generator, action)()
+    assert "No idf_target configured" in caplog.text
+    assert "incompatible with the actual hardware" in caplog.text
+    assert not any("set-target" in command for command in calls)
+    assert "idf_target" not in json.loads(generator.state.state_file.read_text())
+
+
+@requires_repo_assets
+def test_idf_target_reapplies_wifi_settings_after_sdkconfig_reset(tmp_path, monkeypatch):
+    monkeypatch.setenv("CXCP_SRC_PATH", str(REPO_ROOT))
+    generator = _model(tmp_path, {
+        "target": "esp32", "framework": "esp_idf", "idf_target": "esp32s3",
+        "ethernet": {"wifi_ssid": "network", "wifi_password": "secret"},
+    })
+
+    def reset_sdkconfig(manager, target):
+        (manager.project_path / "sdkconfig").write_text(
+            f'CONFIG_IDF_TARGET="{target}"\n', encoding="utf-8"
+        )
+
+    monkeypatch.setattr(Esp32IdfManager, "set_target", reset_sdkconfig)
+    monkeypatch.setattr(Esp32IdfManager, "build", lambda manager: None)
+    generator.build()
+    sdkconfig = (generator.output_path / "sdkconfig").read_text(encoding="utf-8")
+    assert "CONFIG_EXAMPLE_CONNECT_WIFI=y" in sdkconfig
+    assert 'CONFIG_EXAMPLE_WIFI_SSID="network"' in sdkconfig
+    assert 'CONFIG_EXAMPLE_WIFI_PASSWORD="secret"' in sdkconfig
+
+
+@requires_repo_assets
+def test_failed_idf_target_selection_clears_previous_state(tmp_path, monkeypatch):
+    monkeypatch.setenv("CXCP_SRC_PATH", str(REPO_ROOT))
+    generator = _model(tmp_path, {
+        "target": "esp32", "framework": "esp_idf", "idf_target": "esp32c3",
+    })
+    generator.state.state["idf_target"] = "esp32s3"
+    generator.state.save()
+
+    def fail(*args):
+        raise RuntimeError("idf failed")
+
+    monkeypatch.setattr(Esp32IdfManager, "set_target", fail)
+    with pytest.raises(RuntimeError, match="idf failed"):
+        generator.build()
+    assert "idf_target" not in json.loads(generator.state.state_file.read_text())
 
 
 @requires_repo_assets

@@ -141,6 +141,15 @@ Key facts:
     supports `ETH`). Defaults follow the selected framework.
 - `framework` applies to `target: "esp32"` only: `"platformio"` (Arduino
   framework through PlatformIO Core) or `"esp_idf"` (native ESP-IDF project).
+- `idf_target` optionally selects the ESP-IDF chip, for example `"esp32s3"`
+  or `"esp32"` (case-insensitive). It is only valid for ESP-IDF. Build and
+  upload run `idf.py set-target` when the selection changes or the saved
+  configuration no longer matches, and record successful selection in
+  `.project-state.json`. ESP-IDF clears the build directory and regenerates
+  `sdkconfig` (saving the old file as `sdkconfig.old`), so other menuconfig
+  settings must be reapplied; the generator reapplies its network settings.
+  Without `idf_target`, a warning is emitted: ESP-IDF may use an existing
+  configuration or select a default that does not match the hardware.
 - `ethernet` configures `"port"` (1–65535, default 5555), `"driver"`
   (`"WIFI"` by default, or `"ETHERNET"`), `"wifi_ssid"` and
   `"wifi_password"` (both default to empty strings). The port is also used
