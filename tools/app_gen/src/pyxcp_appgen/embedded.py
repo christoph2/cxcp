@@ -28,7 +28,10 @@ def find_program(*names: str) -> str | None:
 
 
 def run_command(
-    command: list[str], cwd: Path, hint: str = "", env: dict[str, str] | None = None,
+    command: list[str],
+    cwd: Path,
+    hint: str = "",
+    env: dict[str, str] | None = None,
 ) -> None:
     """Run a build command with captured output and consistent diagnostics."""
     LOGGER.info("Executing: %s", " ".join(command))
@@ -154,7 +157,9 @@ class Esp32PlatformIoManager:
 
     def build(self, env: str = "xcp_app") -> None:
         pio = self._pio_command()
-        run_command([pio, "run", "-d", str(self.project_path), "-e", env], self.project_path)
+        run_command(
+            [pio, "run", "-d", str(self.project_path), "-e", env], self.project_path
+        )
 
     def upload(self, port: str | None = None, env: str = "xcp_app") -> None:
         pio = self._pio_command()
@@ -173,7 +178,10 @@ class Esp32IdfManager:
     """Runs ESP-IDF ('idf.py') inside a prepared ESP-IDF environment."""
 
     def __init__(
-        self, project_path: Path, artifact_stem: str | None = None, wired: bool = False,
+        self,
+        project_path: Path,
+        artifact_stem: str | None = None,
+        wired: bool = False,
     ) -> None:
         self.project_path = Path(project_path)
         self.build_path = self.project_path / "build"
@@ -210,7 +218,8 @@ class Esp32IdfManager:
             # by the first configure pass (for example the selected SPI PHY).
             for _ in range(2):
                 run_command(
-                    self._idf_command(["reconfigure"]), self.project_path,
+                    self._idf_command(["reconfigure"]),
+                    self.project_path,
                     hint="Use an ESP-IDF exported shell.",
                     env={**os.environ, "PYTHONUTF8": "1"},
                 )
@@ -218,7 +227,8 @@ class Esp32IdfManager:
     def build(self) -> None:
         self._prepare_wired_dependencies()
         run_command(
-            self._idf_command(["build"]), self.project_path,
+            self._idf_command(["build"]),
+            self.project_path,
             hint="Use an ESP-IDF exported shell.",
             env={**os.environ, "PYTHONUTF8": "1"},
         )
@@ -227,7 +237,8 @@ class Esp32IdfManager:
         self._prepare_wired_dependencies()
         extra = ["-p", port] if port else []
         run_command(
-            self._idf_command(extra + ["flash"]), self.project_path,
+            self._idf_command(extra + ["flash"]),
+            self.project_path,
             hint="Connect the board and pass --port COMx if auto-detection fails.",
             env={**os.environ, "PYTHONUTF8": "1"},
         )
@@ -236,6 +247,16 @@ class Esp32IdfManager:
         if self.build_path.exists():
             shutil.rmtree(self.build_path, ignore_errors=True)
             self.logger.info("Removed %s (sdkconfig preserved)", self.build_path)
+
+    def set_target(self, target: str) -> None:
+        run_command(
+            self._idf_command(
+                ["set-target", "--project-dir", str(self.project_path), target]
+            ),
+            self.project_path,
+            hint="Use an ESP-IDF exported shell.",
+            env={**os.environ, "PYTHONUTF8": "1"},
+        )
 
 
 # ---------------------------------------------------------------------------
